@@ -341,7 +341,7 @@ export default function LoginScreen() {
                   resizeMode="cover"
                 />
               </View>
-              <Text className="text-[28px] font-extrabold text-blue-600">DiskarTech</Text>
+              <Text className="text-[28px] font-extrabold text-red-600">DiskarTech</Text>
             </View>
 
             <Text style={{ color: colors.text }} className="text-2xl font-bold mb-1 text-center">Welcome Back!</Text>
