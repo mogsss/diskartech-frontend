@@ -28,6 +28,12 @@ function startOfDay(value = new Date()): Date {
   return date;
 }
 
+function earliestStartDate(): Date {
+  const date = startOfDay();
+  date.setDate(date.getDate() + 1);
+  return date;
+}
+
 interface HireModalProps {
   visible: boolean;
   onClose: () => void;
@@ -179,10 +185,10 @@ export default function HireModal({
   // Date Pickers state
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
-  const [tempStartDate, setTempStartDate] = useState(() => startOfDay());
-  const [tempEndDate, setTempEndDate] = useState(() => startOfDay());
-  const today = startOfDay();
-  const minimumEndDate = startDate ? tempStartDate : today;
+  const [tempStartDate, setTempStartDate] = useState(() => earliestStartDate());
+  const [tempEndDate, setTempEndDate] = useState(() => earliestStartDate());
+  const minimumStartDate = earliestStartDate();
+  const minimumEndDate = startDate && tempStartDate > minimumStartDate ? tempStartDate : minimumStartDate;
   const [notification, setNotification] = useState<{
     visible: boolean;
     title: string;
@@ -274,6 +280,10 @@ export default function HireModal({
     if (isSubmitting) return;
     if (!startDate.trim()) {
       showNotice('Start Date Required', 'Please select the contract start date.', 'calendar-today');
+      return;
+    }
+    if (tempStartDate < earliestStartDate()) {
+      showNotice('Invalid Start Date', 'The contract start date must be tomorrow or later.', 'calendar-today');
       return;
     }
     if (useOneTimeDates && (!canUseOneTimeTask || AVAILABLE_DAYS[(tempStartDate.getDay() + 6) % 7] !== contractDays[0])) {
@@ -446,7 +456,7 @@ export default function HireModal({
                 </TouchableOpacity>
                 {showStartDatePicker && (
                   <View className="mt-2">
-                    <DateTimePicker value={tempStartDate < today ? today : tempStartDate} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={onStartDateChange} minimumDate={today} themeVariant={isDark ? 'dark' : 'light'} />
+                    <DateTimePicker value={tempStartDate < minimumStartDate ? minimumStartDate : tempStartDate} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={onStartDateChange} minimumDate={minimumStartDate} themeVariant={isDark ? 'dark' : 'light'} />
                     {Platform.OS === 'ios' && (
                       <TouchableOpacity onPress={() => setShowStartDatePicker(false)} accessibilityRole="button" accessibilityLabel="Done selecting start date" className="self-end px-3 py-2">
                         <Text className="text-xs font-semibold" style={{ color: accentColor }}>Done</Text>

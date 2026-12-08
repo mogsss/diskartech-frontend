@@ -7,21 +7,21 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function load(file, dependencies = {}) {
+function load(file, dependencies = {}, globals = {}) {
   const filename = path.join(__dirname, '..', file);
   const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     fileName: filename,
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const exports = {};
-  vm.runInNewContext(compiled, { exports, console, setTimeout, clearTimeout, require: name => {
+  vm.runInNewContext(compiled, { exports, console, setTimeout, clearTimeout, ...globals, require: name => {
     assert.ok(name in dependencies, `Unmocked dependency: ${name}`);
     return dependencies[name];
   } }, { filename });
   return exports;
 }
 
-function fixture(options = {}) {
+function fixture(options = {}, DateClass = Date) {
   const hooks = [];
   const submissions = [];
   const listeners = new Map();
@@ -97,7 +97,7 @@ function fixture(options = {}) {
     '@/components/ui/modals/NotificationModal': { default: 'Notification' },
     '@/components/schedule/WeeklyScheduleSummary': { default: 'WeeklyScheduleSummary' },
     axios: { isAxiosError: () => false },
-  }).default;
+  }, { Date: DateClass }).default;
   const render = () => {
     for (let pass = 0; pass < 10; pass++) {
       cursor = 0; dirty = false; effects = [];
@@ -127,6 +127,45 @@ function fixture(options = {}) {
 const event = type => ({ type });
 function future(days) { const date = new Date(); date.setDate(date.getDate() + days); date.setHours(0, 0, 0, 0); return date; }
 const label = date => date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+test('both hirer flows open the calendar at tomorrow and reject today or past dates', async () => {
+  for (const allowOneTimeTask of [false, true]) {
+    for (const days of [-1, 0, 1]) {
+      const screen = fixture({ allowOneTimeTask });
+      screen.field('Select contract start date').props.onPress(); screen.render();
+      assert.equal(screen.picker().props.minimumDate.getTime(), future(1).getTime());
+      assert.equal(screen.picker().props.value.getTime(), future(1).getTime());
+      // Exercise submission even if a stale/native picker supplies a blocked date.
+      screen.picker().props.onChange(event('set'), future(days)); screen.render();
+      await screen.field('Accept and hire student').props.onPress(); screen.render();
+      if (days <= 0) {
+        assert.equal(screen.submissions.length, 0);
+        assert.equal(screen.notice().props.title, 'Invalid Start Date');
+        assert.equal(screen.notice().props.message, 'The contract start date must be tomorrow or later.');
+      } else {
+        assert.equal(screen.submissions.length, 1);
+      }
+    }
+  }
+});
+
+test('submission rechecks tomorrow after midnight, including a year boundary', async () => {
+  let now = new Date(2026, 11, 31, 23, 59);
+  class ClockDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [now.getTime()])); }
+  }
+  const screen = fixture({}, ClockDate);
+  screen.field('Select contract start date').props.onPress(); screen.render();
+  const selected = new Date(2027, 0, 1);
+  assert.equal(screen.picker().props.minimumDate.getTime(), selected.getTime());
+  screen.picker().props.onChange(event('set'), selected); screen.render();
+  now = new Date(2027, 0, 1, 0, 1);
+  await screen.field('Accept and hire student').props.onPress(); screen.render();
+  assert.equal(screen.submissions.length, 0);
+  assert.equal(screen.notice().props.title, 'Invalid Start Date');
+  screen.field('Select contract start date').props.onPress(); screen.render();
+  assert.equal(screen.picker().props.minimumDate.getTime(), new Date(2027, 0, 2).getTime());
+});
 
 test('confirmed start/end dates survive polling, typing, reopening, cancellation and submission', async () => {
   const screen = fixture();
