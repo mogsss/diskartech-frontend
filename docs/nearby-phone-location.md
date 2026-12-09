@@ -39,3 +39,26 @@ address response cannot replace current-phone results.
 Expo Location and Android foreground location permissions are already present, so this
 trial changes no native dependencies or app config. Actual permission-dialog and GPS behavior
 on a physical phone still needs a user check after rollout.
+
+
+## Follow-up: automatic prompts, no persistent buttons
+
+Removed the phone-location, profile-location, and settings controls from the Nearby header.
+Tapping Nearby or pulling to refresh is now the explicit trigger to recheck location.
+Automatic API/WebSocket refreshes still do not request permissions or read the GPS.
+
+If permission can be requested, use the normal foreground OS prompt. If it is permanently
+blocked, show an app alert with Not now / Open settings. Returning from that Settings visit
+quietly rechecks access and reloads Nearby if a location becomes available, without a popup
+loop. If Android location services are off, request the native enable-network-provider dialog;
+acceptance continues the lookup, and cancellation retains the profile-location fallback.
+Other platforms offer a Settings alert rather than calling the Android-only API.
+
+The backend and native app configuration are unchanged in this follow-up. No new native
+permissions are added, and the registered profile address is still never overwritten.
+
+Verification: 13 hook tests and 6 Home tests passed (19 total), including both Android dialog
+outcomes, permanent denial, settings return/retry, no popup loops, no persistent controls,
+repeated Nearby taps, pull-to-refresh, stale responses, and the existing bookmark behavior.
+TypeScript and the Android production export both passed. Actual phone dialogs still
+require a device check. The rollback point for this frontend-only follow-up is 45d0007.

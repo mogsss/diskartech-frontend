@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   BackHandler,
-  Linking,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -69,7 +68,12 @@ export default function HomeScreen() {
 
   const [realNearbyJobs, setRealNearbyJobs] = useState<any[]>([]);
   const [loadingNearby, setLoadingNearby] = useState(true);
-  const nearbyLocation = useNearbyLocation();
+  const nearbyLocation = useNearbyLocation(() => {
+    if (activeTab !== 'nearby') return;
+    setLoadingNearby(true);
+    setRealNearbyJobs([]);
+    void fetchNearbyJobsFromAPI();
+  });
   const [nearbyError, setNearbyError] = useState<string | null>(null);
 
   const [realAllJobs, setRealAllJobs] = useState<any[]>([]);
@@ -205,15 +209,8 @@ export default function HomeScreen() {
   };
   const selectFeed = (feed: JobFeed) => {
     setActiveTab(feed);
-    if (feed === 'nearby' && !nearbyLocation.hasAttempted()) void usePhoneLocation();
+    if (feed === 'nearby') void usePhoneLocation();
   };
-  const useSavedLocation = async () => {
-    nearbyLocation.useProfileLocation();
-    setLoadingNearby(true);
-    setRealNearbyJobs([]);
-    await fetchNearbyJobsFromAPI();
-  };
-
   const fetchAllJobsFromAPI = async (
     currentSaved: any[] = savedJobs,
     currentApplied: Set<string> = appliedJobIds
@@ -307,7 +304,7 @@ export default function HomeScreen() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      if (activeTab === 'nearby' && nearbyLocation.source === 'phone') await nearbyLocation.requestPhoneLocation();
+      if (activeTab === 'nearby') await nearbyLocation.requestPhoneLocation();
       await loadAllData(false);
     } finally { setRefreshing(false); }
   };
@@ -461,26 +458,6 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
         <Text className="text-s leading-5 mt-0.5" style={{ color: colors.textSecondary }}>{searchQuery.trim() ? `Results for “${searchQuery.trim()}”` : feedDescription}</Text>
-        {activeTab === 'nearby' && (
-          <View className="flex-row flex-wrap items-center gap-3 mt-3">
-            <TouchableOpacity
-              onPress={() => { void usePhoneLocation(); }}
-              disabled={nearbyLocation.busy} accessibilityRole="button" accessibilityLabel="Use current phone location"
-              className="min-h-11 justify-center rounded-xl px-3 py-2" style={{ backgroundColor: accentSurface, opacity: nearbyLocation.busy ? 0.6 : 1 }}>
-              <Text className="text-xs font-semibold" style={{ color: accentText }}>{nearbyLocation.busy ? 'Getting location...' : nearbyLocation.source === 'phone' ? 'Update phone location' : 'Use phone location'}</Text>
-            </TouchableOpacity>
-            {nearbyLocation.needsSettings && (
-              <TouchableOpacity onPress={() => { void Linking.openSettings().catch(() => {}); }} accessibilityRole="button" accessibilityLabel="Open location permission settings" className="min-h-11 justify-center px-2 py-2">
-                <Text className="text-xs font-semibold" style={{ color: accentText }}>Open settings</Text>
-              </TouchableOpacity>
-            )}
-            {(nearbyLocation.source === 'phone' || nearbyLocation.busy) && (
-              <TouchableOpacity onPress={() => { void useSavedLocation(); }} accessibilityRole="button" accessibilityLabel="Use saved profile location" className="min-h-11 justify-center px-2 py-2">
-                <Text className="text-xs font-semibold" style={{ color: colors.textSecondary }}>Use profile location</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
       </View>
     </View>
   );

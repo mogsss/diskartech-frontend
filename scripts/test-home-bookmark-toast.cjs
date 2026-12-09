@@ -56,7 +56,7 @@ async function fixture({ initiallySaved = false, fail = false, gps = false, dela
     '@/hooks/useNearbyLocation': { useNearbyLocation: () => ({
       source: origin.coordinates ? 'phone' : 'profile', busy: false, message: 'Location source', needsSettings: false,
       getOrigin: () => origin, hasAttempted: () => !gps || locationRequests > 0,
-      async requestPhoneLocation() { locationRequests++; origin = { revision: origin.revision + 1, coordinates: { latitude: 14, longitude: 121 } }; return true; },
+      async requestPhoneLocation() { if (!gps) return false; locationRequests++; origin = { revision: origin.revision + 1, coordinates: { latitude: 14, longitude: 121 } }; return true; },
       useProfileLocation() { origin = { revision: origin.revision + 1, coordinates: null }; },
     }) },
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: {}, isDark: true }) },
@@ -79,6 +79,8 @@ async function fixture({ initiallySaved = false, fail = false, gps = false, dela
   render(); focusEffects.splice(0).forEach(effect => effect()); await settle();
   const list = () => find(tree, node => node.type === 'FlatList');
   return {
+    hasControl: label => Boolean(find(list().props.ListHeaderComponent, node => node.props?.accessibilityLabel === label)),
+    refresh: () => list().props.refreshControl.props.onRefresh(),
     toasts, settle, nearbyReads, locationRequests: () => locationRequests, firstJobId: () => list().props.data[0]?.id, requests: () => requests,
     select(label) { find(list().props.ListHeaderComponent, node => node.props?.accessibilityLabel === label).props.onPress(); render(); },
     card() { return find(list().props.renderItem({ item: list().props.data[0] }), node => node.type === 'HomeJobCard'); },
@@ -132,4 +134,13 @@ test('a late saved-location response cannot replace the phone-location results',
   assert.equal(app.firstJobId(), 8);
   resolve({ data: { status: 'success', jobs: [{ id: 7, title: 'Old profile result' }] } }); await app.settle();
   assert.equal(app.firstJobId(), 8);
+});
+
+
+test('Nearby has no persistent location buttons and rechecks from tab taps or pull-to-refresh', async () => {
+  const app = await fixture({ gps: true }); app.select('Nearby'); await app.settle();
+  for (const label of ['Use current phone location', 'Use saved profile location', 'Open location permission settings']) assert.equal(app.hasControl(label), false);
+  assert.equal(app.locationRequests(), 1);
+  app.select('Nearby'); await app.settle(); assert.equal(app.locationRequests(), 2);
+  await app.refresh(); await app.settle(); assert.equal(app.locationRequests(), 3);
 });

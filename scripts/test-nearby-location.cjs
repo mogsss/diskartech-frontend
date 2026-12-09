@@ -5,8 +5,8 @@ const fs = require('node:fs'); const path = require('node:path'); const vm = req
 const tick = () => new Promise(setImmediate);
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 function fixture(options = {}) {
-  const hooks = [], effects = [], timers = new Map(); let cursor = 0, nextTimer = 0, cleanup;
-  const calls = { permission: 0, gps: 0 };
+  const hooks = [], effects = [], timers = new Map(); let cursor = 0, nextTimer = 0; const cleanups = [], alerts = []; let appState; let services = options.services !== false;
+  const calls = { permission: 0, gps: 0, enable: 0, settings: 0 };
   const react = {
     useState(initial) { const i = cursor++; hooks[i] ??= initial; return [hooks[i], next => { hooks[i] = typeof next === 'function' ? next(hooks[i]) : next; }]; },
     useRef(initial) { const i = cursor++; return hooks[i] ??= { current: initial }; },
@@ -17,18 +17,25 @@ function fixture(options = {}) {
     Accuracy: { Balanced: 3 },
     async getForegroundPermissionsAsync() { return options.permission || { granted: false, canAskAgain: true }; },
     async requestForegroundPermissionsAsync() { calls.permission++; return options.answer || { granted: true, canAskAgain: true }; },
-    async hasServicesEnabledAsync() { return options.services !== false; },
+    async hasServicesEnabledAsync() { return services; },
+    async enableNetworkProviderAsync() { calls.enable++; if (options.enableServices) { services = true; return; } throw Error('Cancelled'); },
     async getCurrentPositionAsync() { calls.gps++; return options.position || { coords: { latitude: 14, longitude: 121 } }; },
   };
   const filename = path.join(__dirname, '../hooks/useNearbyLocation.ts');
   const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   const exports = {};
   vm.runInNewContext(code, { exports, setTimeout(fn, delay) { const id = ++nextTimer; timers.set(id, { fn, delay }); return id; }, clearTimeout(id) { timers.delete(id); }, require(name) {
+    if (name === 'react-native') return {
+      Platform: { OS: options.platform || 'android' },
+      Alert: { alert: (title, message, buttons) => alerts.push({ title, message, buttons }) },
+      Linking: { openSettings: async () => { calls.settings++; } },
+      AppState: { addEventListener: (_event, callback) => { appState = callback; return { remove() { appState = null; } }; } },
+    };
     if (name === 'react') return react; if (name === 'expo-location') return location; throw Error(name);
   } }, { filename });
-  function render() { cursor = 0; const result = exports.useNearbyLocation(); effects.splice(0).forEach(effect => { cleanup = effect(); }); return result; }
+  function render() { cursor = 0; const result = exports.useNearbyLocation(options.onOriginChanged); effects.splice(0).forEach(effect => { cleanups.push(effect()); }); return result; }
   render();
-  return { calls, timers, get current() { return render(); }, cleanup: () => cleanup() };
+  return { calls, timers, alerts, foreground: () => appState?.('active'), get current() { return render(); }, cleanup: () => cleanups.forEach(cleanup => cleanup?.()) };
 }
 
 test('mount and ordinary data refreshes never ask for GPS permission', () => {
@@ -74,4 +81,37 @@ test('duplicate taps do not duplicate GPS requests and switching to profile canc
 test('leaving the screen discards an in-flight fix', async () => {
   const gps = deferred(); const f = fixture({ position: gps.promise }); const pending = f.current.requestPhoneLocation(); await tick();
   f.cleanup(); gps.resolve({ coords: { latitude: 15, longitude: 120 } }); assert.equal(await pending, false);
+});
+
+
+test('Android location-off state shows the native enable prompt and continues after acceptance', async () => {
+  const f = fixture({ services: false, enableServices: true });
+  await f.current.requestPhoneLocation(); assert.equal(f.calls.enable, 1); assert.equal(f.calls.gps, 1);
+  assert.equal(f.current.source, 'phone'); f.cleanup();
+});
+
+test('cancelling the Android enable prompt keeps profile results without a second popup', async () => {
+  const f = fixture({ services: false }); await f.current.requestPhoneLocation();
+  assert.equal(f.calls.enable, 1); assert.equal(f.calls.gps, 0); assert.equal(f.current.source, 'profile'); assert.equal(f.alerts.length, 0); f.cleanup();
+});
+
+test('permanent denial offers Settings and quietly retries after returning', async () => {
+  const permission = { granted: false, canAskAgain: false }; let changed = 0;
+  const f = fixture({ permission, onOriginChanged: () => { changed++; } });
+  await f.current.requestPhoneLocation(); assert.equal(f.alerts.length, 1); assert.equal(f.calls.permission, 0);
+  f.alerts[0].buttons.find(button => button.text === 'Open settings').onPress(); await tick();
+  assert.equal(f.calls.settings, 1); permission.granted = true; f.foreground(); await tick();
+  assert.equal(f.current.source, 'phone'); assert.equal(changed, 1); assert.equal(f.alerts.length, 1); f.cleanup();
+});
+
+test('returning from settings without permission does not create a popup loop', async () => {
+  const f = fixture({ permission: { granted: false, canAskAgain: false } });
+  await f.current.requestPhoneLocation(); f.alerts[0].buttons.find(button => button.text === 'Open settings').onPress();
+  f.foreground(); await tick(); f.foreground(); await tick();
+  assert.equal(f.alerts.length, 1); assert.equal(f.calls.gps, 0); f.cleanup();
+});
+
+test('iOS location-off fallback offers settings without invoking the Android-only API', async () => {
+  const f = fixture({ services: false, platform: 'ios' }); await f.current.requestPhoneLocation();
+  assert.equal(f.calls.enable, 0); assert.equal(f.alerts[0].title, 'Turn on location services'); f.cleanup();
 });
