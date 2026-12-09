@@ -11,6 +11,7 @@ function load(relative, dependencies = {}, prefix = '') {
   const filename = path.join(__dirname, '..', relative);
   const loaded = new Module(filename, module);
   loaded.require = name => {
+    if (name === '@/utils/applicationRefresh') return { startApplicationRefresh(callback) { if (dependencies.testTimers) dependencies.testTimers.poll = callback; return () => { if (dependencies.testTimers) dependencies.testTimers.poll = null; }; } };
     assert.ok(name in dependencies, `Unexpected dependency: ${name}`);
     return dependencies[name];
   };

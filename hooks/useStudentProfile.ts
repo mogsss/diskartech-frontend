@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import { useState, useCallback, useRef } from 'react';
 import { supportsWeeklySchedules } from '@/utils/weeklyScheduleApi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -194,15 +195,12 @@ export function useStudentProfile() {
     profileActive.current = true;
     void fetchStudentProfile();
 
-    // Live auto-polling bawat 3 segundo para live ang verification status ng student
-    const pollInterval = setInterval(() => {
-      fetchStudentProfile();
-    }, 3000);
+    const stopRefresh = startApplicationRefresh(() => fetchStudentProfile(), { topics: ['profile'], legacyIntervalMs: 3000 });
 
     return () => {
       profileActive.current = false;
       profileRevision.current += 1;
-      clearInterval(pollInterval);
+      stopRefresh();
     };
   }, [fetchStudentProfile]));
 

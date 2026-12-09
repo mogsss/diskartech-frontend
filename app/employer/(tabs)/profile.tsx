@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import Avatar from '@/components/ui/Avatar';
 import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
@@ -264,16 +265,13 @@ export default function EmployerProfileScreen() {
       let isMounted = true;
       fetchEmployerProfile();
 
-      // Live auto-polling bawat 3 segundo para live na mag-update ang Verification badge at status
-      const pollInterval = setInterval(() => {
-        if (isMounted) {
-          fetchEmployerProfile();
-        }
-      }, 3000);
+      const stopRefresh = startApplicationRefresh(() => {
+        if (isMounted) return fetchEmployerProfile();
+      }, { topics: ['profile'], legacyIntervalMs: 3000 });
 
       return () => {
         isMounted = false;
-        clearInterval(pollInterval);
+        stopRefresh();
       };
     }, [fetchEmployerProfile])
   );

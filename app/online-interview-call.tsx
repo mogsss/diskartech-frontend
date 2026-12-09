@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
@@ -72,6 +73,7 @@ export default function OnlineInterviewCallScreen() {
     const controller = new AbortController();
     let busy = false;
     let stopped = false;
+    let stopRefresh = () => {};
     const check = async () => {
       if (busy || stopped || AppState.currentState !== 'active') return;
       busy = true;
@@ -89,7 +91,7 @@ export default function OnlineInterviewCallScreen() {
         const failure = interviewAvailabilityFailure(isAxiosError(cause) ? cause.response?.status : undefined);
         if (failure.stopPolling) {
           stopped = true;
-          clearInterval(polling);
+          stopRefresh();
           setConnection(null);
           setAvailability(null);
           setError(failure.message);
@@ -98,9 +100,9 @@ export default function OnlineInterviewCallScreen() {
       }
       finally { busy = false; }
     };
-    const polling = setInterval(() => void check(), 5000);
+    stopRefresh = startApplicationRefresh(check, { applicationId: String(applicationId), topics: ['applications'], legacyIntervalMs: 5000, safetyIntervalMs: 15000, fallbackIntervalMs: 5000 });
     const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void check(); });
-    return () => { controller.abort(); clearInterval(polling); subscription.remove(); };
+    return () => { controller.abort(); stopRefresh(); subscription.remove(); };
   }, [applicationId, connection, roomName]);
 
   // Room deletion can trigger the SDK disconnect before the next status poll.

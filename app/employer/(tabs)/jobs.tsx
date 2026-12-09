@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api, { STORAGE_URL } from '@/api/axios';
 import JobDetailsModal from '@/components/employer/modals/JobDetailsModal';
 import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
@@ -149,13 +150,7 @@ export default function EmployerJobsScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchEmployerJobs();
-      const interval = setInterval(() => {
-        fetchEmployerJobs();
-      }, 3500);
-
-      return () => {
-        clearInterval(interval);
-      };
+      return startApplicationRefresh(() => fetchEmployerJobs(), { topics: ['jobs', 'profile'], legacyIntervalMs: 3500 });
     }, [fetchEmployerJobs])
   );
 
@@ -255,7 +250,7 @@ export default function EmployerJobsScreen() {
         {!isHousehold && jobQuota && <View className="rounded-2xl border p-4 mb-4 flex-row items-center gap-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
           <View className="flex-1">
             <Text className="text-sm font-semibold" style={{ color: colors.text }}>{jobQuotaUsage(jobQuota)}</Text>
-            <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{jobQuota.plan === 'premium' ? 'Premium plan' : 'Basic plan'} · {jobQuotaAvailability(jobQuota)}</Text>
+            <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{jobQuota.plan === 'premium' ? 'Premium plan' : 'Basic plan'} Â· {jobQuotaAvailability(jobQuota)}</Text>
           </View>
           <TouchableOpacity onPress={() => router.push('/employer/subscription')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View subscription plans" className="min-h-12 px-3 rounded-xl justify-center" style={{ backgroundColor: accentBackground }}><Text className="text-xs font-semibold" style={{ color: accentColor }}>View plans</Text></TouchableOpacity>
         </View>}

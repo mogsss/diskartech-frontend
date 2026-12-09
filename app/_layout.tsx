@@ -1,3 +1,4 @@
+import { reconcileRealtimeSession } from '@/utils/applicationRealtime';
 import '../global.css';
 import { ToastProvider } from '@/hooks/useToast';
 
@@ -131,6 +132,7 @@ function AppNotificationListeners() {
     const syncUserAndListeners = async () => {
       if (isCancelled) return;
       const uid = await getLoggedInUserId();
+      await reconcileRealtimeSession();
 
       // Kapag nag-logout o walang naka-login
       if (!uid || uid === 'unknown') {

@@ -1,10 +1,10 @@
 import { AppState } from 'react-native';
-import { applicationRealtimeEnabled, subscribeApplicationChanges } from '@/utils/applicationRealtime';
+import { applicationRealtimeEnabled, subscribeResourceChanges, type ResourceChange, type ResourceTopic } from '@/utils/applicationRealtime';
 
 /** Event-driven refresh with reconnect reconciliation and a bounded polling fallback. */
 export function startApplicationRefresh(
   refresh: () => Promise<unknown> | unknown,
-  options: { applicationId?: string; jobId?: string; legacyIntervalMs?: number } = {},
+  options: { applicationId?: string; jobId?: string; legacyIntervalMs?: number; topics?: ResourceTopic[]; safetyIntervalMs?: number; fallbackIntervalMs?: number } = {},
 ): () => void {
   let stopped = false;
   let active = !AppState.currentState || AppState.currentState === 'active';
@@ -25,7 +25,7 @@ export function startApplicationRefresh(
   const schedule = (ready: boolean) => {
     if (timer) clearInterval(timer);
     // The 60-second safety refresh also reconciles non-application records, e.g. reviews.
-    const interval = applicationRealtimeEnabled ? (ready ? 60000 : 15000) : (options.legacyIntervalMs ?? 2500);
+    const interval = applicationRealtimeEnabled ? (ready ? (options.safetyIntervalMs ?? 60000) : (options.fallbackIntervalMs ?? 15000)) : (options.legacyIntervalMs ?? 2500);
     timer = setInterval(() => { void run(); }, interval);
   };
   const stopConnection = () => {
@@ -37,9 +37,10 @@ export function startApplicationRefresh(
     if (stopped || !active) return;
     schedule(false);
     if (!applicationRealtimeEnabled) return;
-    unsubscribe = subscribeApplicationChanges(change => {
-      if (options.applicationId && String(change.application_id) !== options.applicationId) return;
-      if (options.jobId && String(change.job_id) !== options.jobId) return;
+    unsubscribe = subscribeResourceChanges((change: Partial<ResourceChange>) => {
+      if (change.topic && !(options.topics ?? ['applications', 'jobs']).includes(change.topic)) return;
+      if (options.applicationId && change.application_id !== undefined && String(change.application_id) !== options.applicationId) return;
+      if (options.jobId && change.job_id !== undefined && String(change.job_id) !== options.jobId) return;
       void run();
     }, ready => {
       if (stopped || !active) return;

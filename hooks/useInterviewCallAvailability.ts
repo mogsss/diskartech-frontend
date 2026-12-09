@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import { canEditInterview, canHireAfterInterview, canJoinInterview, interviewAvailabilityFailure, interviewCallMessage, interviewHiringMessage, type InterviewCallAvailability } from '@/utils/interviewCall';
 import { isAxiosError } from 'axios';
@@ -17,6 +18,7 @@ export function useInterviewCallAvailability(applicationId: string | number | un
     const controller = new AbortController();
     let busy = false;
     let stopped = false;
+    let stopRefresh = () => {};
     let serverOffset = 0;
     const refresh = async () => {
       if (busy || stopped || AppState.currentState !== 'active') return;
@@ -37,17 +39,17 @@ export function useInterviewCallAvailability(applicationId: string | number | un
           setFailure(result.message);
           if (result.stopPolling) {
             stopped = true;
-            clearInterval(polling);
+            stopRefresh();
             clearInterval(clock);
           }
         }
       } finally { busy = false; }
     };
-    const polling = setInterval(() => void refresh(), 5000);
+    stopRefresh = startApplicationRefresh(refresh, { applicationId: String(applicationId), topics: ['applications'], legacyIntervalMs: 5000, safetyIntervalMs: 15000, fallbackIntervalMs: 5000 });
     const clock = setInterval(() => setNow(Date.now() + serverOffset), 1000);
     void refresh();
     const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void refresh(); });
-    return () => { controller.abort(); clearInterval(polling); clearInterval(clock); subscription.remove(); };
+    return () => { controller.abort(); stopRefresh(); clearInterval(clock); subscription.remove(); };
   }, [applicationId, enabled, scheduleKey]));
   // Rescheduling immediately invalidates an old unlocked result, even before the next poll.
   const currentCall = checkedScheduleKey === scheduleKey ? call : null;

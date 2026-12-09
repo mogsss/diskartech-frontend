@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import LoadingModal from '@/components/ui/modals/LoadingModal';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
@@ -75,10 +76,10 @@ export default function VerificationStatusScreen() {
   useFocusEffect(useCallback(() => {
     focused.current = true;
     void checkVerificationDocs();
-    const interval = setInterval(() => { void checkVerificationDocs(); }, 3000);
+    const stopRefresh = startApplicationRefresh(() => checkVerificationDocs(), { topics: ['profile'], legacyIntervalMs: 3000 });
     return () => {
       focused.current = false;
-      clearInterval(interval);
+      stopRefresh();
       pendingRequest.current?.abort();
       pendingRequest.current = null;
     };

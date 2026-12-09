@@ -57,6 +57,7 @@ async function fixture({ initiallySaved = false, fail = false } = {}) {
     '@/components/student/StudentTabBarSpacer': 'StudentTabBarSpacer',
     '@/components/ui/SafeStatusBar': 'SafeStatusBar', '@/components/ui/modals/SideDrawerMenu': 'SideDrawerMenu',
   };
+  dependencies['@/utils/applicationRefresh'] = { startApplicationRefresh: () => () => {} };
   const filename = path.join(__dirname, '..', 'app/students/(tabs)/home.tsx');
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {

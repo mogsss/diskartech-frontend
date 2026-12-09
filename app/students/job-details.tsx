@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
@@ -150,13 +151,13 @@ export default function JobDetailsScreen() {
 
       fetchJobDetails(false);
 
-      const pollInterval = setInterval(() => {
-        if (isMounted) fetchJobDetails(true);
-      }, 15000);
+      const stopRefresh = startApplicationRefresh(() => {
+        if (isMounted) return fetchJobDetails(true);
+      }, { topics: ['jobs', 'applications', 'profile'], legacyIntervalMs: 15000 });
 
       return () => {
         isMounted = false;
-        clearInterval(pollInterval);
+        stopRefresh();
       };
     }, [id])
   );

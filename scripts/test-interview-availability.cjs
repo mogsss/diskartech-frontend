@@ -32,6 +32,7 @@ function mount(responses) {
   let cleanup;
   let onAppState;
   const hook = load('hooks/useInterviewCallAvailability.ts', {
+    '@/utils/applicationRefresh': { startApplicationRefresh(callback, options) { const id = ++nextTimer; timers.set(id, { callback, delay: options.legacyIntervalMs }); return () => timers.delete(id); } },
     '@/api/axios': { default: { get: async () => {
       const next = responses[Math.min(requestCount++, responses.length - 1)];
       if (next instanceof Error) throw next;

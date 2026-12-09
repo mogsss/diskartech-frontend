@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import LoadingModal from '@/components/ui/modals/LoadingModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -59,8 +60,7 @@ export default function StudentVerificationStatusScreen() {
 
   useEffect(() => {
     checkVerificationDocs();
-    const interval = setInterval(() => checkVerificationDocs(true), 3000);
-    return () => clearInterval(interval);
+    return startApplicationRefresh(() => checkVerificationDocs(true), { topics: ['profile'], legacyIntervalMs: 3000 });
   }, [checkVerificationDocs]);
 
   const onRefresh = async () => {

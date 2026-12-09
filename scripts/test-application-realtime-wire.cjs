@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const WebSocket = require('ws');
+const net = require('node:net');
 const backend = path.resolve(__dirname, '../../backend-websocket-trial');
 const scratchRoot = path.join(backend, 'storage/framework/testing');
 fs.mkdirSync(scratchRoot, { recursive: true });
@@ -31,6 +32,14 @@ function server(args, executable = 'php') {
   return child;
 }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function listening(port) {
+  return new Promise(resolve => {
+    const socket = net.connect({ port, host: '127.0.0.1' });
+    socket.on('connect', () => { socket.destroy(); resolve(true); });
+    socket.on('error', () => { socket.destroy(); resolve(false); });
+    socket.setTimeout(500, () => { socket.destroy(); resolve(false); });
+  });
+}
 async function until(predicate, label) {
   for (let i = 0; i < 100; i++) { if (await predicate()) return; await sleep(100); }
   throw new Error(`Timed out: ${label}`);
@@ -50,9 +59,9 @@ async function subscribe(tokens, id) {
   sockets.push(socket);
   const established = message(socket, 'pusher:connection_established');
   socket.on('error', () => {});
-  socket.events = [];
-  socket.on('message', raw => { const data = JSON.parse(raw); if (data.event === 'application.changed') socket.events.push(JSON.parse(data.data)); if (data.event === 'pusher:ping') socket.send(JSON.stringify({ event: 'pusher:pong', data: {} })); });
-  const { socket_id } = await established;
+  socket.events = []; socket.resources = [];
+  socket.on('message', raw => { const data = JSON.parse(raw); if (data.event === 'application.changed') socket.events.push(JSON.parse(data.data)); if (data.event === 'resource.changed') socket.resources.push(JSON.parse(data.data)); if (data.event === 'pusher:ping') socket.send(JSON.stringify({ event: 'pusher:pong', data: {} })); });
+  const { socket_id } = await established; socket.socketId = socket_id;
   const channel = `private-application-updates.${id}`;
   const auth = await request(tokens, id, '/broadcasting/auth', { socket_id, channel_name: channel });
   assert.equal(auth.status, 200, 'private channel authorization');
@@ -94,7 +103,7 @@ ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
     assert.equal(configCheck.status, 0, 'Apache proxy config: ' + configCheck.stderr);
     server(['-X', '-f', configPath], apache);
     await until(async () => { try { return (await fetch(origin + '/up')).ok; } catch { return false; } }, 'HTTP server behind Apache');
-    await sleep(1500);
+    await until(() => listening(wsPort), 'Reverb listener');
     const publicConfig = await request(tokens, 1, '/realtime/config', undefined, 'GET');
     const discovered = await publicConfig.json();
     assert.equal(discovered.path, '/realtime');
@@ -103,6 +112,29 @@ ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
     const employer = await subscribe(tokens, 1), student = await subscribe(tokens, 2), household = await subscribe(tokens, 3), householdStudent = await subscribe(tokens, 4), unrelated = await subscribe(tokens, 5);
     const forbidden = await request(tokens, 5, '/broadcasting/auth', { socket_id: '123.456', channel_name: 'private-application-updates.2' });
     assert.equal(forbidden.status, 403);
+    for (const [socket, id] of [[student, 2], [householdStudent, 4]]) {
+      const response = await request(tokens, id, '/broadcasting/auth', { socket_id: socket.socketId, channel_name: 'private-job-feed' });
+      assert.equal(response.status, 200); const signed = await response.json();
+      const done = message(socket, 'pusher_internal:subscription_succeeded');
+      socket.send(JSON.stringify({ event: 'pusher:subscribe', data: { channel: 'private-job-feed', auth: signed.auth } })); await done;
+    }
+    for (const action of ['profile', 'job']) {
+      const mutation = spawnSync('php', ['scripts/realtime-mutate.php', action], { cwd: backend, env, encoding: 'utf8', windowsHide: true });
+      assert.equal(mutation.status, 0, 'model update fixture: ' + mutation.stderr);
+    }
+    await until(() => student.resources.some(e => e.topic === 'profile') && student.resources.some(e => e.topic === 'jobs') && householdStudent.resources.some(e => e.topic === 'jobs') && employer.resources.some(e => e.topic === 'jobs'), 'job feed and owner profile updates');
+    assert.equal(householdStudent.resources.some(e => e.topic === 'profile'), false);
+    assert.equal(unrelated.resources.length, 0);
+    assert.deepEqual(student.resources.find(e => e.topic === 'profile'), { topic: 'profile' });
+    console.log('PASS: job and verification events reach the proper private channels with no private data in feed events.');
+    const extraClients = [];
+    for (let i = 0; i < 25; i++) extraClients.push(await subscribe(tokens, 2));
+    const burstStart = Date.now();
+    const profileBurst = spawnSync('php', ['scripts/realtime-mutate.php', 'profile'], { cwd: backend, env, encoding: 'utf8', windowsHide: true });
+    assert.equal(profileBurst.status, 0, profileBurst.stderr);
+    await until(() => extraClients.every(socket => socket.resources.some(event => event.topic === 'profile')), '25 simultaneous client deliveries');
+    console.log(`PASS: 25 additional simultaneous clients received the private profile change (${Date.now() - burstStart} ms including the fixture write).`);
+
     const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
     for (const [id, application] of [[1, 100], [3, 300]]) {
       const result = await request(tokens, id, `/employer/applications/${application}/status`, { status: 'accepted', start_date: tomorrow }, 'PUT');
@@ -119,7 +151,7 @@ ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
     assert.equal(duringOutage.status, 200);
     console.log('PASS: an unavailable WebSocket server does not break the application API.');
     reverb = server(['artisan', 'reverb:start', '--host=127.0.0.1', `--port=${wsPort}`, '--no-interaction']);
-    await sleep(1500);
+    await until(() => listening(wsPort), 'Reverb listener');
     const reconnected = await subscribe(tokens, 2);
     const result = await request(tokens, 1, '/employer/applications/100/status', { status: 'accepted', start_date: tomorrow }, 'PUT');
     assert.equal(result.status, 200);

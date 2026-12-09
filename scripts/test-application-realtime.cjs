@@ -24,7 +24,7 @@ function refreshFixture(enabled = true, options = {}) {
   const { startApplicationRefresh } = load('utils/applicationRefresh.ts', {
     'react-native': { AppState: appState }, '@/utils/applicationRealtime': {
       applicationRealtimeEnabled: enabled,
-      subscribeApplicationChanges(a, b) { change = a; connection = b; return () => { closes++; }; },
+      subscribeResourceChanges(a, b) { change = a; connection = b; return () => { closes++; }; },
     },
   }, { setInterval(fn, delay) { const key = ++id; timers.set(key, { fn, delay }); return key; }, clearInterval(key) { timers.delete(key); } });
   const stop = startApplicationRefresh(async () => { refreshes++; if (options.refresh) await options.refresh(); }, options);
@@ -66,26 +66,26 @@ test('event bursts coalesce while a request is in flight and never overlap', asy
   f.stop();
 });
 
-function transportFixture(discover = false, failDiscoveryOnce = false) {
-  let token = 'session-one', user = { id: 7 }, pusher, writes = [], events = [], ready = [];
-  let nextTimer = 0; const retries = new Map();
+function transportFixture(discover = false, failDiscoveryOnce = false, role = '') {
+  let token = 'session-one', user = { id: 7, role }, pusher, writes = [], events = [], ready = [];
+  let nextTimer = 0; const retries = new Map(); const clients = []; const channels = new Map();
   class Pusher {
-    constructor(key, options) { this.key = key; this.options = options; this.handlers = {}; this.channelHandlers = {}; pusher = this;
+    constructor(key, options) { this.key = key; this.options = options; this.handlers = {}; this.channelHandlers = {}; pusher = this; clients.push(this);
       this.connection = { bind: (name, fn) => { this.handlers[name] = fn; } }; }
-    subscribe(name) { this.channel = name; return { bind: (event, fn) => { this.channelHandlers[event] = fn; } }; }
+    subscribe(name) { this.channel = name; const handlers = {}; channels.set(name, handlers); if (name.startsWith('private-application-updates')) this.channelHandlers = handlers; return { bind: (event, fn) => { handlers[event] = fn; } }; }
     disconnect() { this.closed = true; }
     connect() { this.reconnects = (this.reconnects || 0) + 1; }
   }
-  const { subscribeApplicationChanges } = load('utils/applicationRealtime.ts', {
+  const { subscribeApplicationChanges, subscribeResourceChanges, reconcileRealtimeSession } = load('utils/applicationRealtime.ts', {
     'pusher-js/react-native': Pusher,
     '@/api/axios': { get: async () => {
       if (failDiscoveryOnce) { failDiscoveryOnce = false; throw new Error('Offline'); }
-      return { data: { enabled: true, key: 'discovered-key', host: 'backend.test', port: 443, tls: true, path: '/realtime' } };
+      return { data: { enabled: true, key: 'discovered-key', host: 'backend.test', port: 443, tls: true, path: '/realtime', topics: ['applications', 'jobs', 'profile'] } };
     }, post: async (url, body) => { writes.push({ url, body }); return { data: { auth: 'signed' } }; } },
     '@react-native-async-storage/async-storage': { multiGet: async () => [['userToken', token], ['userData', JSON.stringify(user)]] },
   }, { process: { env: { EXPO_PUBLIC_APPLICATION_REALTIME_ENABLED: 'true', EXPO_PUBLIC_REVERB_APP_KEY: discover ? undefined : 'local', EXPO_PUBLIC_REVERB_HOST: discover ? undefined : '127.0.0.1' } }, setTimeout(fn, delay) { const id = ++nextTimer; retries.set(id, { fn, delay }); return id; }, clearTimeout(id) { retries.delete(id); } });
   const stop = subscribeApplicationChanges(data => events.push(data), value => ready.push(value));
-  return { stop, writes, events, ready, retries, get client() { return pusher; }, switchAccount() { token = 'session-two'; user = { id: 8 }; } };
+  return { stop, writes, events, ready, retries, clients, channels, subscribeResourceChanges, reconcileRealtimeSession, get client() { return pusher; }, switchAccount() { token = 'session-two'; user = { id: 8 }; } };
 }
 
 test('client authorizes a private channel and discards events after an account change', async () => {
@@ -111,7 +111,7 @@ test('unmounting before storage resolves never creates a WebSocket', async () =>
 test('backend discovery and subscription retries recover without a screen restart', async () => {
   const f = transportFixture(true, true); await tick();
   assert.equal(f.client, undefined);
-  const retry = [...f.retries.values()][0]; assert.equal(retry.delay, 15000);
+  const retry = [...f.retries.values()][0]; assert.ok(retry.delay >= 5000 && retry.delay < 6000);
   retry.fn(); await tick();
   assert.equal(f.client.key, 'discovered-key');
   assert.equal(f.client.options.wsPath, '/realtime');
@@ -119,5 +119,38 @@ test('backend discovery and subscription retries recover without a screen restar
   const retryAuth = [...f.retries.values()].at(-1); retryAuth.fn();
   assert.equal(f.client.reconnects, 1);
   f.client.channelHandlers['pusher:subscription_succeeded']();
+  f.stop();
+});
+
+
+test('one connection is shared by many screens and released only by the last screen', async () => {
+  const f = transportFixture(false, false, 'student'); await tick();
+  const stops = Array.from({ length: 100 }, () => f.subscribeResourceChanges(() => {}, () => {}));
+  await tick();
+  assert.equal(f.clients.length, 1);
+  assert.equal(f.channels.size, 2);
+  f.stop(); stops.slice(0, -1).forEach(stop => stop());
+  assert.notEqual(f.client.closed, true);
+  stops.at(-1)(); assert.equal(f.client.closed, true);
+});
+
+test('job feed and profile events reach resource subscribers; old sessions are disconnected', async () => {
+  const f = transportFixture(false, false, 'student'); await tick();
+  const changes = [];
+  const stop = f.subscribeResourceChanges(change => changes.push(change), () => {}); await tick();
+  f.channels.get('private-job-feed')['resource.changed']({ topic: 'jobs' });
+  f.channels.get('private-application-updates.7')['resource.changed']({ topic: 'profile' });
+  await tick(); assert.deepEqual(changes.map(change => change.topic), ['jobs', 'profile']);
+  assert.equal(f.events.length, 0, 'The legacy application adapter filters resource events');
+  f.switchAccount(); await f.reconcileRealtimeSession(); assert.equal(f.client.closed, true);
+  f.stop(); stop();
+});
+
+test('topic-specific screens ignore unrelated events and critical calls keep their fallback interval', async () => {
+  const f = refreshFixture(true, { topics: ['profile'], safetyIntervalMs: 15000, fallbackIntervalMs: 5000 });
+  assert.equal([...f.timers.values()][0].delay, 5000);
+  f.change({ topic: 'jobs' }); await tick(); assert.equal(f.refreshes, 0);
+  f.change({ topic: 'profile' }); await tick(); assert.equal(f.refreshes, 1);
+  f.connection(true); await tick(); assert.equal([...f.timers.values()][0].delay, 15000);
   f.stop();
 });

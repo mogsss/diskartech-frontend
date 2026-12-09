@@ -90,6 +90,7 @@ function fixture({ user = { id: 3, role: 'household', email: 'household@example.
   };
   // Functions stand in for Tabs so its static Screen property survives transpilation.
   dependencies['expo-router'].Tabs = Object.assign(function Tabs() {}, { Screen: 'TabScreen' });
+  dependencies['@/utils/applicationRefresh'] = { startApplicationRefresh: () => () => {} };
   const Screen = load(layout ? 'app/employer/(tabs)/_layout.tsx' : 'app/employer/(tabs)/profile.tsx', dependencies, { setInterval: () => 1, clearInterval() {} }).default;
   const app = {
     storage, navigation,

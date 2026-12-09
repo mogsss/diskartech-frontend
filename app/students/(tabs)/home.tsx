@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useState, useCallback } from 'react';
 import {
   View,
@@ -268,13 +269,7 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       loadAllData(true);
-      const interval = setInterval(() => {
-        loadAllData(false);
-      }, 15000);
-
-      return () => {
-        clearInterval(interval);
-      };
+      return startApplicationRefresh(() => loadAllData(false), { topics: ['jobs', 'applications', 'profile'], legacyIntervalMs: 15000 });
     }, [])
   );
 

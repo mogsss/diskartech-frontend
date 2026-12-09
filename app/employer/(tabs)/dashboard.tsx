@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import Avatar from '@/components/ui/Avatar';
 import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -155,8 +156,7 @@ export default function SharedDashboardScreen() {
 
   useFocusEffect(useCallback(() => {
     fetchDashboardData();
-    const interval = setInterval(() => fetchDashboardData(true), 3000);
-    return () => clearInterval(interval);
+    return startApplicationRefresh(() => fetchDashboardData(true), { topics: ['applications', 'jobs', 'profile'], legacyIntervalMs: 3000 });
   }, [fetchDashboardData]));
 
   const onRefresh = () => { setRefreshing(true); fetchDashboardData(); };
