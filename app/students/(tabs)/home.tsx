@@ -1,3 +1,4 @@
+import { useNearbyLocation } from '@/hooks/useNearbyLocation';
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useState, useCallback } from 'react';
 import {
@@ -9,6 +10,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   BackHandler,
+  Linking,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -67,6 +69,8 @@ export default function HomeScreen() {
 
   const [realNearbyJobs, setRealNearbyJobs] = useState<any[]>([]);
   const [loadingNearby, setLoadingNearby] = useState(true);
+  const nearbyLocation = useNearbyLocation();
+  const [nearbyError, setNearbyError] = useState<string | null>(null);
 
   const [realAllJobs, setRealAllJobs] = useState<any[]>([]);
   const [loadingAll, setLoadingAll] = useState(true);
@@ -167,20 +171,47 @@ export default function HomeScreen() {
     currentSaved: any[] = savedJobs,
     currentApplied: Set<string> = appliedJobIds
   ) => {
+    const origin = nearbyLocation.getOrigin();
     try {
-      const response = await api.get('/student/nearby-jobs');
+      const response = origin.coordinates
+        ? await api.post('/student/nearby-jobs', origin.coordinates)
+        : await api.get('/student/nearby-jobs');
+      if (origin.revision !== nearbyLocation.getOrigin().revision) return;
       if (response.data && response.data.status === 'success') {
+        setNearbyError(null);
         const newJobs = formatJobsWithMetadata(response.data.jobs, currentSaved, currentApplied);
         setRealNearbyJobs((prev) => {
           if (JSON.stringify(prev) === JSON.stringify(newJobs)) return prev;
           return newJobs;
         });
       }
-    } catch (error) {
-      console.error('Error fetching nearby jobs:', error);
+    } catch (error: any) {
+      if (origin.revision !== nearbyLocation.getOrigin().revision) return;
+      setRealNearbyJobs([]);
+      setNearbyError(error?.response?.status === 422 && !origin.coordinates
+        ? 'Add a location to your profile or use your phone location.'
+        : 'Could not load nearby jobs. Pull down to try again.');
     } finally {
-      setLoadingNearby(false);
+      if (origin.revision === nearbyLocation.getOrigin().revision) setLoadingNearby(false);
     }
+  };
+
+  const usePhoneLocation = async () => {
+    if (await nearbyLocation.requestPhoneLocation()) {
+      setLoadingNearby(true);
+      setRealNearbyJobs([]);
+      await fetchNearbyJobsFromAPI();
+    }
+  };
+  const selectFeed = (feed: JobFeed) => {
+    setActiveTab(feed);
+    if (feed === 'nearby' && !nearbyLocation.hasAttempted()) void usePhoneLocation();
+  };
+  const useSavedLocation = async () => {
+    nearbyLocation.useProfileLocation();
+    setLoadingNearby(true);
+    setRealNearbyJobs([]);
+    await fetchNearbyJobsFromAPI();
   };
 
   const fetchAllJobsFromAPI = async (
@@ -275,8 +306,10 @@ export default function HomeScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadAllData(false);
-    setRefreshing(false);
+    try {
+      if (activeTab === 'nearby' && nearbyLocation.source === 'phone') await nearbyLocation.requestPhoneLocation();
+      await loadAllData(false);
+    } finally { setRefreshing(false); }
   };
 
   const handleJobPress = (jobId: string) => {
@@ -379,7 +412,7 @@ export default function HomeScreen() {
 
   const isCurrentLoading =
     activeTab === 'nearby'
-      ? loadingNearby
+      ? loadingNearby || nearbyLocation.busy
       : activeTab === 'ai_match'
         ? loadingAi && forYouJobs.length === 0
         : activeTab === 'saved'
@@ -392,7 +425,7 @@ export default function HomeScreen() {
   const feedTitle = { all: 'Explore opportunities', nearby: 'Jobs near you', ai_match: 'Recommended for you', saved: 'Your saved jobs' }[activeTab];
   const feedDescription = {
     all: 'Find a role that match with your schedule.',
-    nearby: 'Opportunities close to your profile location.',
+    nearby: nearbyLocation.message,
     ai_match: matchedSource === 'fallback_math'
       ? 'Featured Premium openings plus matches based on your available days.'
       : 'Featured Premium openings plus matches based on your skills and schedule.',
@@ -412,7 +445,7 @@ export default function HomeScreen() {
         {feedTabs.map((tab) => {
           const selected = activeTab === tab.id;
           return (
-            <TouchableOpacity key={tab.id} onPress={() => setActiveTab(tab.id)} activeOpacity={0.8} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.id === 'ai_match' ? 'Recommended jobs' : tab.label} className="flex-row items-center gap-1.5 border rounded-xl px-4 py-3 min-h-12" style={{ backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }}>
+            <TouchableOpacity key={tab.id} onPress={() => selectFeed(tab.id)} activeOpacity={0.8} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.id === 'ai_match' ? 'Recommended jobs' : tab.label} className="flex-row items-center gap-1.5 border rounded-xl px-4 py-3 min-h-12" style={{ backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }}>
               <MaterialIcons name={tab.icon} size={16} color={selected ? '#FFFFFF' : colors.textSecondary} />
               <Text className="text-sm font-semibold" style={{ color: selected ? '#FFFFFF' : colors.textSecondary }}>{tab.label}</Text>
             </TouchableOpacity>
@@ -428,6 +461,26 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
         <Text className="text-s leading-5 mt-0.5" style={{ color: colors.textSecondary }}>{searchQuery.trim() ? `Results for “${searchQuery.trim()}”` : feedDescription}</Text>
+        {activeTab === 'nearby' && (
+          <View className="flex-row flex-wrap items-center gap-3 mt-3">
+            <TouchableOpacity
+              onPress={() => { void usePhoneLocation(); }}
+              disabled={nearbyLocation.busy} accessibilityRole="button" accessibilityLabel="Use current phone location"
+              className="min-h-11 justify-center rounded-xl px-3 py-2" style={{ backgroundColor: accentSurface, opacity: nearbyLocation.busy ? 0.6 : 1 }}>
+              <Text className="text-xs font-semibold" style={{ color: accentText }}>{nearbyLocation.busy ? 'Getting location...' : nearbyLocation.source === 'phone' ? 'Update phone location' : 'Use phone location'}</Text>
+            </TouchableOpacity>
+            {nearbyLocation.needsSettings && (
+              <TouchableOpacity onPress={() => { void Linking.openSettings().catch(() => {}); }} accessibilityRole="button" accessibilityLabel="Open location permission settings" className="min-h-11 justify-center px-2 py-2">
+                <Text className="text-xs font-semibold" style={{ color: accentText }}>Open settings</Text>
+              </TouchableOpacity>
+            )}
+            {(nearbyLocation.source === 'phone' || nearbyLocation.busy) && (
+              <TouchableOpacity onPress={() => { void useSavedLocation(); }} accessibilityRole="button" accessibilityLabel="Use saved profile location" className="min-h-11 justify-center px-2 py-2">
+                <Text className="text-xs font-semibold" style={{ color: colors.textSecondary }}>Use profile location</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -441,8 +494,8 @@ export default function HomeScreen() {
       </View>
     );
     const searching = Boolean(searchQuery.trim());
-    const emptyTitle = searching ? 'No matching results' : activeTab === 'saved' ? 'Start your shortlist' : activeTab === 'nearby' ? 'No nearby openings yet' : activeTab === 'ai_match' ? 'No matches just yet' : 'New opportunities are on the way';
-    const emptyMessage = searching ? 'Try a different job title, skill or employer name.' : activeTab === 'saved' ? 'Tap the bookmark on a job to keep it here for later.' : activeTab === 'nearby' ? 'Check your profile location or explore all available jobs.' : activeTab === 'ai_match' ? 'Keep your skills and availability up to date, or browse all jobs.' : 'Pull down to refresh and check for new job openings.';
+    const emptyTitle = searching ? 'No matching results' : activeTab === 'saved' ? 'Start your shortlist' : activeTab === 'nearby' ? (nearbyError ? 'Nearby jobs unavailable' : 'No nearby openings yet') : activeTab === 'ai_match' ? 'No matches just yet' : 'New opportunities are on the way';
+    const emptyMessage = searching ? 'Try a different job title, skill or employer name.' : activeTab === 'saved' ? 'Tap the bookmark on a job to keep it here for later.' : activeTab === 'nearby' ? (nearbyError || (nearbyLocation.source === 'phone' ? 'Try updating your phone location or explore all jobs.' : 'Check your profile location or explore all available jobs.')) : activeTab === 'ai_match' ? 'Keep your skills and availability up to date, or browse all jobs.' : 'Pull down to refresh and check for new job openings.';
     return (
       <View className="border rounded-3xl mx-6 px-6 py-8 items-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
         <View className="w-16 h-16 rounded-3xl items-center justify-center" style={{ backgroundColor: accentSurface }}><MaterialIcons name={searching ? 'search-off' : activeTab === 'saved' ? 'bookmark-border' : 'work-outline'} size={30} color={accentText} /></View>

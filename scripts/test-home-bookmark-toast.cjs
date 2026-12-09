@@ -13,8 +13,9 @@ function find(node, predicate) {
   return predicate(node) ? node : find(node.props?.children, predicate);
 }
 
-async function fixture({ initiallySaved = false, fail = false } = {}) {
-  const hooks = [], focusEffects = [], toasts = [];
+async function fixture({ initiallySaved = false, fail = false, gps = false, delayedProfile = null } = {}) {
+  const hooks = [], focusEffects = [], toasts = [], nearbyReads = [];
+  let locationRequests = 0; let origin = { revision: 0, coordinates: null };
   const job = { id: 7, title: 'Assistant', salary: 100, salary_type: 'hour' };
   let saved = initiallySaved, cursor = 0, tree, requests = 0;
   const jsx = (type, props) => ({ type, props });
@@ -35,11 +36,13 @@ async function fixture({ initiallySaved = false, fail = false } = {}) {
     '@react-native-async-storage/async-storage': { getItem: async () => null },
     '@/api/axios': {
       async get(url) {
+        if (url === '/student/nearby-jobs') { nearbyReads.push({ method: 'GET' }); if (delayedProfile) return delayedProfile.promise; }
         if (url === '/student/applications') return { data: { status: 'success', applications: [] } };
         if (url === '/student/saved-jobs') return { data: { status: 'success', jobs: saved ? [job] : [] } };
         return { data: { status: 'success', jobs: [job], matched_jobs: [job], matched_by: 'fallback_math' } };
       },
       async post(url, body) {
+        if (url === '/student/nearby-jobs') { nearbyReads.push({ method: 'POST', body }); return { data: { status: 'success', jobs: [{ ...job, id: 8 }] } }; }
         assert.equal(url, '/student/toggle-save-job'); assert.equal(body.job_id, '7'); requests++;
         if (fail) throw Error('Unavailable');
         saved = !saved;
@@ -50,6 +53,12 @@ async function fixture({ initiallySaved = false, fail = false } = {}) {
     '@/utils/jobFeatured': { buildForYouJobs: matched => matched, isFeaturedJob: () => false, moveAppliedJobsLast: jobs => jobs },
     '@/utils/jobApplications': { getAppliedJobIds: () => new Set() },
     '@/utils/fuzzySearch': { matchJobWithQuery: () => ({ score: 1, matches: true }) },
+    '@/hooks/useNearbyLocation': { useNearbyLocation: () => ({
+      source: origin.coordinates ? 'phone' : 'profile', busy: false, message: 'Location source', needsSettings: false,
+      getOrigin: () => origin, hasAttempted: () => !gps || locationRequests > 0,
+      async requestPhoneLocation() { locationRequests++; origin = { revision: origin.revision + 1, coordinates: { latitude: 14, longitude: 121 } }; return true; },
+      useProfileLocation() { origin = { revision: origin.revision + 1, coordinates: null }; },
+    }) },
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: {}, isDark: true }) },
     '@/hooks/useToast': { useToast: () => ({ showToast: options => toasts.push(options) }) },
     '@/hooks/useUnreadNotifications': { useUnreadNotifications: () => ({ hasUnread: false }) },
@@ -70,7 +79,7 @@ async function fixture({ initiallySaved = false, fail = false } = {}) {
   render(); focusEffects.splice(0).forEach(effect => effect()); await settle();
   const list = () => find(tree, node => node.type === 'FlatList');
   return {
-    toasts, settle, requests: () => requests,
+    toasts, settle, nearbyReads, locationRequests: () => locationRequests, firstJobId: () => list().props.data[0]?.id, requests: () => requests,
     select(label) { find(list().props.ListHeaderComponent, node => node.props?.accessibilityLabel === label).props.onPress(); render(); },
     card() { return find(list().props.renderItem({ item: list().props.data[0] }), node => node.type === 'HomeJobCard'); },
     count: () => list().props.data.length,
@@ -106,4 +115,21 @@ test('a failed bookmark request shows an error toast without changing the saved 
   assert.equal(app.toasts[0].title, 'Could not update saved jobs');
   assert.equal(app.card().props.job.bookmarked, false);
   assert.equal(app.count(), 1);
+});
+
+
+test('Nearby tab uses phone coordinates in a POST body after an explicit location request', async () => {
+  const app = await fixture({ gps: true }); assert.equal(app.locationRequests(), 0);
+  app.select('Nearby'); await app.settle();
+  assert.equal(app.locationRequests(), 1);
+  const phone = app.nearbyReads.find(read => read.method === 'POST');
+  assert.equal(phone.body.latitude, 14); assert.equal(phone.body.longitude, 121); assert.equal(app.firstJobId(), 8);
+});
+
+test('a late saved-location response cannot replace the phone-location results', async () => {
+  let resolve; const delayedProfile = { promise: new Promise(done => { resolve = done; }) };
+  const app = await fixture({ gps: true, delayedProfile }); app.select('Nearby'); await app.settle();
+  assert.equal(app.firstJobId(), 8);
+  resolve({ data: { status: 'success', jobs: [{ id: 7, title: 'Old profile result' }] } }); await app.settle();
+  assert.equal(app.firstJobId(), 8);
 });
