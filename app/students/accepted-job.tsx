@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import Badge from '@/components/ui/Badge';
 import { Colors } from '@/constants/colors';
@@ -326,14 +327,14 @@ export default function AcceptedJobScreen() {
 
       fetchData(false);
 
-      // Live auto-polling bawat 2.5 seconds para real-time makita agad ang Certificate approval nang hindi nagba-back
-      const pollInterval = setInterval(() => {
-        fetchData(true);
-      }, 2500);
+      const stopRefresh = startApplicationRefresh(() => fetchData(true), {
+        applicationId: applicationId ? String(applicationId) : undefined,
+        jobId: jobId ? String(jobId) : undefined,
+      });
 
       return () => {
         isMounted = false;
-        clearInterval(pollInterval);
+        stopRefresh();
       };
     }, [applicationId, jobId])
   );

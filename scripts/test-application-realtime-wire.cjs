@@ -1,0 +1,136 @@
+/* global __dirname */
+// Real local API + Reverb integration; uses a disposable SQLite fixture and closes both servers.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const WebSocket = require('ws');
+const backend = path.resolve(__dirname, '../../backend-websocket-trial');
+const scratchRoot = path.join(backend, 'storage/framework/testing');
+fs.mkdirSync(scratchRoot, { recursive: true });
+const scratch = fs.mkdtempSync(path.join(scratchRoot, 'realtime-trial-'));
+const database = path.join(scratch, 'realtime-trial.sqlite');
+fs.writeFileSync(database, '');
+const apiPort = Number(process.env.TRIAL_API_PORT || 18092);
+const wsPort = Number(process.env.TRIAL_WS_PORT || 18093);
+const proxyPort = Number(process.env.TRIAL_PROXY_PORT || 18094);
+const origin = `http://127.0.0.1:${proxyPort}`;
+const env = { ...process.env, APP_ENV: 'testing', APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
+  APP_DEBUG: 'false', APP_URL: origin, DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '',
+  SESSION_DRIVER: 'array', CACHE_STORE: 'array', QUEUE_CONNECTION: 'sync', BCRYPT_ROUNDS: '4',
+  APPLICATION_REALTIME_ENABLED: 'true', BROADCAST_CONNECTION: 'reverb',
+  REVERB_APP_ID: 'local-trial', REVERB_APP_KEY: 'local-trial-key', REVERB_APP_SECRET: randomBytes(24).toString('hex'),
+  REVERB_HOST: '127.0.0.1', REVERB_PORT: String(wsPort), REVERB_SCHEME: 'http', REVERB_ALLOWED_ORIGINS: 'localhost,127.0.0.1' };
+const servers = [], sockets = [];
+let logs = '';
+function server(args, executable = 'php') {
+  const child = spawn(executable, args, { cwd: backend, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  servers.push(child);
+  child.stdout.on('data', chunk => { logs += chunk; }); child.stderr.on('data', chunk => { logs += chunk; });
+  return child;
+}
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(predicate, label) {
+  for (let i = 0; i < 100; i++) { if (await predicate()) return; await sleep(100); }
+  throw new Error(`Timed out: ${label}`);
+}
+function message(socket, name) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { socket.off('message', handle); reject(new Error(`Missing ${name}`)); }, 10000);
+    function handle(raw) { const data = JSON.parse(raw); if (data.event === name) { clearTimeout(timer); socket.off('message', handle); resolve(typeof data.data === 'string' ? JSON.parse(data.data) : data.data); } }
+    socket.on('message', handle);
+  });
+}
+async function request(tokens, id, route, body, method = 'POST') {
+  return fetch(origin + '/api' + route, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[id]}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+async function subscribe(tokens, id) {
+  const socket = new WebSocket(`ws://127.0.0.1:${proxyPort}/realtime/app/local-trial-key?protocol=7&client=js&version=8.6.0`, { origin: 'http://localhost' });
+  sockets.push(socket);
+  const established = message(socket, 'pusher:connection_established');
+  socket.on('error', () => {});
+  socket.events = [];
+  socket.on('message', raw => { const data = JSON.parse(raw); if (data.event === 'application.changed') socket.events.push(JSON.parse(data.data)); if (data.event === 'pusher:ping') socket.send(JSON.stringify({ event: 'pusher:pong', data: {} })); });
+  const { socket_id } = await established;
+  const channel = `private-application-updates.${id}`;
+  const auth = await request(tokens, id, '/broadcasting/auth', { socket_id, channel_name: channel });
+  assert.equal(auth.status, 200, 'private channel authorization');
+  const signed = await auth.json();
+  const subscribed = message(socket, 'pusher_internal:subscription_succeeded');
+  socket.send(JSON.stringify({ event: 'pusher:subscribe', data: { channel, auth: signed.auth } }));
+  await subscribed;
+  return socket;
+}
+(async () => {
+  try {
+    const fixture = spawnSync('php', ['scripts/realtime-fixture.php'], { cwd: backend, env, encoding: 'utf8', windowsHide: true });
+    assert.equal(fixture.status, 0, 'disposable fixture setup: ' + fixture.stderr);
+    const { tokens } = JSON.parse(fixture.stdout);
+    server(['-S', `127.0.0.1:${apiPort}`, '-t', 'public', 'public/index.php']);
+    let reverb = server(['artisan', 'reverb:start', '--host=127.0.0.1', `--port=${wsPort}`, '--no-interaction']);
+    const apache = process.env.TRIAL_APACHE_BIN || 'C:/xampp/apache/bin/httpd.exe';
+    const apacheRoot = path.resolve(path.dirname(apache), '..').replace(/\\/g, '/');
+    const slash = value => value.replace(/\\/g, '/');
+    const configPath = slash(path.join(scratch, 'apache-trial.conf'));
+    const proxyRules = fs.readFileSync(path.join(backend, 'docker/reverb-proxy.conf'), 'utf8').replaceAll('127.0.0.1:8080', `127.0.0.1:${wsPort}`);
+    fs.writeFileSync(configPath, `ServerRoot "${apacheRoot}"
+Listen 127.0.0.1:${proxyPort}
+ServerName 127.0.0.1
+PidFile "${slash(path.join(scratch, 'httpd.pid'))}"
+ErrorLog "${slash(path.join(scratch, 'apache.log'))}"
+LoadModule authz_core_module modules/mod_authz_core.so
+LoadModule log_config_module modules/mod_log_config.so
+LoadModule proxy_module modules/mod_proxy.so
+LoadModule proxy_http_module modules/mod_proxy_http.so
+LoadModule proxy_wstunnel_module modules/mod_proxy_wstunnel.so
+DocumentRoot "${slash(scratch)}"
+ProxyPreserveHost On
+${proxyRules}
+ProxyPass "/" "http://127.0.0.1:${apiPort}/"
+ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
+`);
+    const configCheck = spawnSync(apache, ['-t', '-f', configPath], { encoding: 'utf8', windowsHide: true });
+    assert.equal(configCheck.status, 0, 'Apache proxy config: ' + configCheck.stderr);
+    server(['-X', '-f', configPath], apache);
+    await until(async () => { try { return (await fetch(origin + '/up')).ok; } catch { return false; } }, 'HTTP server behind Apache');
+    await sleep(1500);
+    const publicConfig = await request(tokens, 1, '/realtime/config', undefined, 'GET');
+    const discovered = await publicConfig.json();
+    assert.equal(discovered.path, '/realtime');
+    assert.equal(discovered.enabled, true);
+    assert.equal('secret' in discovered, false);
+    const employer = await subscribe(tokens, 1), student = await subscribe(tokens, 2), household = await subscribe(tokens, 3), householdStudent = await subscribe(tokens, 4), unrelated = await subscribe(tokens, 5);
+    const forbidden = await request(tokens, 5, '/broadcasting/auth', { socket_id: '123.456', channel_name: 'private-application-updates.2' });
+    assert.equal(forbidden.status, 403);
+    const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    for (const [id, application] of [[1, 100], [3, 300]]) {
+      const result = await request(tokens, id, `/employer/applications/${application}/status`, { status: 'accepted', start_date: tomorrow }, 'PUT');
+      assert.equal(result.status, 200, 'actual hiring API');
+    }
+    await until(() => employer.events.length === 1 && student.events.length === 1 && household.events.length === 1 && householdStudent.events.length === 1, 'both hirers and assigned students receive updates');
+    assert.equal(unrelated.events.length, 0);
+    assert.deepEqual(student.events[0], { application_id: 100, job_id: 10 });
+    assert.deepEqual(householdStudent.events[0], { application_id: 300, job_id: 30 });
+    console.log('PASS: employer and household hires deliver private WebSocket events through the production Apache proxy path.');
+    // A real server outage must not turn a saved change into a failed API request.
+    reverb.kill(); await new Promise(resolve => reverb.once('exit', resolve));
+    const duringOutage = await request(tokens, 1, '/employer/applications/100/status', { status: 'rejected' }, 'PUT');
+    assert.equal(duringOutage.status, 200);
+    console.log('PASS: an unavailable WebSocket server does not break the application API.');
+    reverb = server(['artisan', 'reverb:start', '--host=127.0.0.1', `--port=${wsPort}`, '--no-interaction']);
+    await sleep(1500);
+    const reconnected = await subscribe(tokens, 2);
+    const result = await request(tokens, 1, '/employer/applications/100/status', { status: 'accepted', start_date: tomorrow }, 'PUT');
+    assert.equal(result.status, 200);
+    await until(() => reconnected.events.length === 1, 'events after reconnect');
+    console.log('PASS: clients can reconnect and receive later application updates.');
+  } finally {
+    sockets.forEach(socket => socket.terminate());
+    for (const child of servers) if (child.exitCode === null) child.kill();
+    await Promise.all(servers.map(child => child.exitCode === null ? new Promise(resolve => child.once('exit', resolve)) : Promise.resolve()));
+    // Remove only the exact scratch directory created above.
+    assert.ok(path.resolve(scratch).startsWith(path.resolve(scratchRoot) + path.sep + 'realtime-trial-'));
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+})().catch(error => { console.error(error.message); process.exitCode = 1; });

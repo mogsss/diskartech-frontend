@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -293,15 +294,13 @@ export default function StudentApplicationDetailsScreen() {
       let isMounted = true;
       fetchApplicationDetails(false);
 
-      const pollInterval = setInterval(() => {
-        if (isMounted) {
-          fetchApplicationDetails(true);
-        }
-      }, 3000);
+      const stopRefresh = startApplicationRefresh(() => {
+        if (isMounted) return fetchApplicationDetails(true);
+      }, { applicationId: String(applicationId), legacyIntervalMs: 3000 });
 
       return () => {
         isMounted = false;
-        clearInterval(pollInterval);
+        stopRefresh();
         setMenuVisible(false);
       };
     }, [applicationId])

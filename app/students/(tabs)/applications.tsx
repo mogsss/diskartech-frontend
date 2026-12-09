@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   ScrollView,
@@ -235,14 +236,13 @@ export default function ApplicationsScreen() {
       let isMounted = true;
       fetchApplications(false);
 
-      // Live auto-polling bawat 2.5 seconds para updated lagi
-      const pollInterval = setInterval(() => {
-        if (isMounted) fetchApplications(true);
-      }, 2500);
+      const stopRefresh = startApplicationRefresh(() => {
+        if (isMounted) return fetchApplications(true);
+      });
 
       return () => {
         isMounted = false;
-        clearInterval(pollInterval);
+        stopRefresh();
       };
     }, [fetchApplications])
   );

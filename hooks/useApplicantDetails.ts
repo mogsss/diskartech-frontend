@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -29,8 +30,8 @@ export function useApplicantDetails(applicationId?: string) {
       }
     };
     void fetchDetails();
-    const interval = setInterval(() => { void fetchDetails(true); }, 2500);
-    return () => { mounted = false; clearInterval(interval); };
+    const stopRefresh = startApplicationRefresh(() => fetchDetails(true), { applicationId });
+    return () => { mounted = false; stopRefresh(); };
   }, [applicationId]));
 
   const student = application?.student || {};

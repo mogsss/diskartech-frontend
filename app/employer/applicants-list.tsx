@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -44,14 +45,13 @@ export default function ApplicantsListScreen() {
       let isMounted = true;
       fetchApplicants(false);
 
-      // Live auto-polling bawat 2.5 seconds para hindi na kailangang mag-back
-      const pollInterval = setInterval(() => {
-        if (isMounted) fetchApplicants(true);
-      }, 2500);
+      const stopRefresh = startApplicationRefresh(() => {
+        if (isMounted) return fetchApplicants(true);
+      }, { jobId: typeof jobId === 'string' ? jobId : undefined });
 
       return () => {
         isMounted = false;
-        clearInterval(pollInterval);
+        stopRefresh();
       };
     }, [jobId])
   );

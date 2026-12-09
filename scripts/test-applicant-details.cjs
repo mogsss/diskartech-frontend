@@ -65,7 +65,10 @@ async function fixture(options = {}) {
   const rate = load('utils/jobRate.ts');
   const time = load('utils/interviewTime.ts');
   const router = { push: value => navigation.push(value), back: () => navigation.push('back') };
-  const useDetails = load('hooks/useApplicantDetails.ts', { react, '@/api/axios': api, 'expo-router': { useFocusEffect(callback) {
+  const useDetails = load('hooks/useApplicantDetails.ts', { react, '@/api/axios': api,
+    '@/utils/applicationRefresh': { startApplicationRefresh(callback) {
+      const id = ++nextTimer; timers.set(id, { callback, delay: 2500 }); return () => timers.delete(id);
+    } }, 'expo-router': { useFocusEffect(callback) {
     if (callback !== focusCallback) { focusCallback = callback; effects.push(() => { cleanup?.(); cleanup = callback(); }); }
   } } }, { setInterval: (callback, delay) => { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; }, clearInterval: id => timers.delete(id) }).useApplicantDetails;
   const useActions = load('hooks/useApplicantActions.ts', { react, '@/api/axios': api, '@/utils/applicantDetails': helpers,
