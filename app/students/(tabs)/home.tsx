@@ -416,7 +416,7 @@ export default function HomeScreen() {
           ? loadingSaved
           : loadingAll;
 
-  const { colors, isDark } = useDarkMode();
+  const { colors, isDark, toggleDarkMode } = useDarkMode();
   const { hasUnread: hasUnreadNotifs } = useUnreadNotifications();
 
   const feedTitle = { all: 'Explore opportunities', nearby: 'Jobs near you', ai_match: 'Recommended for you', saved: 'Your saved jobs' }[activeTab];
@@ -524,6 +524,9 @@ export default function HomeScreen() {
         <View className="flex-1">
           <Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }}>DiskarTech<Text style={{ color: colors.primary }}>.</Text></Text>
         </View>
+        <TouchableOpacity onPress={() => { void toggleDarkMode(); }} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'} className="w-12 h-12 items-center justify-center">
+          <MaterialIcons name={isDark ? 'light-mode' : 'dark-mode'} size={23} color={colors.text} />
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => router.push('/notifications')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={hasUnreadNotifs ? 'Notifications, unread updates' : 'Notifications'} className="w-12 h-12 items-center justify-center">
           <MaterialIcons name="notifications-none" size={23} color={colors.text} />
           {hasUnreadNotifs && <View className="absolute top-2.5 right-3 w-2 h-2 rounded-full border-2" style={{ backgroundColor: colors.primary, borderColor: colors.background }} />}
