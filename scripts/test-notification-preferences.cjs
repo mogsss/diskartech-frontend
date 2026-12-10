@@ -43,7 +43,7 @@ function fixture(options = {}) {
     'expo-constants': { get executionEnvironment() { return state.executionEnvironment; }, expoConfig: { extra: { eas: { projectId: 'test-project' } } } },
     'react-native': { Platform: { get OS() { return state.platform; } } },
     '@react-native-async-storage/async-storage': { getItem: async key => storage.get(key) ?? null, setItem: async (key, val) => { storage.set(key, val); }, removeItem: async key => { storage.delete(key); } },
-    '@/api/axios': { post: async () => ({ status: 200 }) }, './firebase': { db: {} }, 'firebase/firestore': firestore,
+    '@/api/axios': { post: async () => ({ status: 200 }), delete: async () => ({ status: 200 }) }, './firebase': { db: {} }, 'firebase/firestore': firestore,
   };
   const module = { exports: {} };
   vm.runInNewContext(compiled, {

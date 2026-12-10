@@ -214,7 +214,7 @@ test('dismissals are scoped to the recipient account', async () => {
   stop();
 });
 
-function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(role) } = {}) {
+function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(role), announcements = [] } = {}) {
   const storage = storageFixture();
   storage.data.set('userData', JSON.stringify({ id: 1, role }));
   const slots = [], effects = [], toasts = [], routes = [], chatReads = [];
@@ -250,6 +250,7 @@ function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(r
     '@react-native-async-storage/async-storage': storage.storage,
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: { text: '#111', textSecondary: '#666', border: '#ccc', accent: '#c00', background: '#fff', surface: '#fff' } }) },
     '@/hooks/useToast': { useToast: () => ({ showToast }) },
+    '@/hooks/useAnnouncements': { useAnnouncements: () => ({ items: announcements, error: false, retry() {} }) },
     '@/utils/notificationPreferences': storage,
     '@/utils/notificationActions': cloud.actions,
     '@/utils/notificationFeed': load('utils/notificationFeed.ts'),
@@ -376,6 +377,21 @@ test('a second device and fresh install observe permanent deletion without local
   cloud.emit('app_notifications'); await second.settle();
   assert.equal(second.list().data.find(item => item.id === 'firestore_invite').timestampMs, 300);
   [first, second, badge, installedAgain].forEach(app => app.stop());
+});
+
+test('announcements appear in the Updates feed, mark read, and delete without touching other notifications', async () => {
+  const announcements = [{ id: 'announcement_1', type: 'announcement', title: 'Service update', message: 'Full advisory', timestampMs: 300, read: false }];
+  const app = await screenFixture({ announcements }).settle();
+  assert.ok(app.list().data.some(item => item.id === 'announcement_1'));
+  app.card('announcement_1').onPress(); await app.settle();
+  assert.equal(app.list().data.find(item => item.id === 'announcement_1').read, true);
+  assert.equal(app.routes.length, 0);
+  app.card('announcement_1').onLongPress(); app.action('Delete 1 selected notifications').onPress();
+  app.dialog().onPrimaryPress(); await app.settle();
+  assert.equal(app.list().data.some(item => item.id === 'announcement_1'), false);
+  assert.ok(app.list().data.some(item => item.id === 'app_27')); app.stop();
+  const badge = await screenFixture({ badge: true, announcements }).settle();
+  assert.equal(badge.badge().unreadCount, 3); badge.stop();
 });
 
 test('mark all read persists all sources, updates the displayed unread state, and keeps conversations untouched', async () => {

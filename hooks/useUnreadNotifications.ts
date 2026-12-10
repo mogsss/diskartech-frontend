@@ -10,6 +10,7 @@ import { useNotificationPreferences } from '@/hooks/useNotificationPreferences';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { NOTIFICATION_DISMISSAL_TYPE } from '@/utils/notificationActions';
 import { useFocusEffect } from 'expo-router';
+import { useAnnouncements } from '@/hooks/useAnnouncements';
 
 export function useUnreadNotifications() {
   const [user, setUser] = useState<{ id: string; role: string } | null>(null);
@@ -17,6 +18,7 @@ export function useUnreadNotifications() {
   const [liveItems, setLiveItems] = useState<NotificationFeedItem[]>([]);
   const [chatItems, setChatItems] = useState<NotificationFeedItem[]>([]);
   const { preferences, ready } = useNotificationPreferences(user?.id ?? null);
+  const { items: announcements } = useAnnouncements(user?.id ?? null);
   const mounted = useRef(true);
   const requestId = useRef(0);
 
@@ -127,7 +129,8 @@ export function useUnreadNotifications() {
     applyNotificationPreferences(apiItems, preferences),
     applyNotificationPreferences(liveItems, preferences),
     applyNotificationPreferences(chatItems, preferences),
-  ), [apiItems, liveItems, chatItems, preferences]);
+    applyNotificationPreferences(announcements, preferences),
+  ), [apiItems, liveItems, chatItems, announcements, preferences]);
   const unreadCount = ready ? visibleItems.filter(item => !item.read).length : 0;
   // Removing a notification does not mark a conversation read or erase messages.
   const unreadMessagesCount = chatItems.filter(item => !item.read).length;

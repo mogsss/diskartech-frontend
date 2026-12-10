@@ -14,6 +14,7 @@ import { APP_NOTIFICATIONS_COLLECTION } from '@/utils/notifications';
 import { mergeNotificationSources } from '@/utils/notificationFeed';
 import { applyNotificationPreferences, getNotificationActionSources, saveNotificationAction } from '@/utils/notificationPreferences';
 import { useNotificationPreferences } from '@/hooks/useNotificationPreferences';
+import { useAnnouncements } from '@/hooks/useAnnouncements';
 import { deleteNotificationSources, NOTIFICATION_DISMISSAL_TYPE } from '@/utils/notificationActions';
 import { useToast } from '@/hooks/useToast';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -31,7 +32,7 @@ import {
   where,
 } from 'firebase/firestore';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -91,6 +92,8 @@ export default function NotificationsScreen() {
   const [userRole, setUserRole] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const { preferences, ready: preferencesReady, error: preferencesError } = useNotificationPreferences(currentUserId);
+  const { items: announcements, error: announcementsError, retry: retryAnnouncements } = useAnnouncements(currentUserId);
+  const [openedAnnouncement, setOpenedAnnouncement] = useState<any | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set<string>());
   const [working, setWorking] = useState(false);
@@ -534,8 +537,9 @@ export default function NotificationsScreen() {
       applyNotificationPreferences(apiNotifications, preferences),
       applyNotificationPreferences(liveAppNotifications, preferences),
       applyNotificationPreferences(chatNotifications, preferences),
+      applyNotificationPreferences(announcements.map(item => ({ ...item, timestamp: formatNotificationTime(item.timestampMs || 0) })), preferences),
     ),
-    [apiNotifications, liveAppNotifications, chatNotifications, preferences]
+    [apiNotifications, liveAppNotifications, chatNotifications, announcements, preferences]
   );
 
   // Filtered list base sa piniling tab
@@ -550,7 +554,7 @@ export default function NotificationsScreen() {
     }
     if (activeTab === 'updates') {
       return combinedNotifications.filter(
-        (n) => n.type === 'verification' || n.type === 'general' || n.type === 'new_job'
+        (n) => n.type === 'verification' || n.type === 'general' || n.type === 'new_job' || n.type === 'announcement'
       );
     }
     return combinedNotifications;
@@ -559,7 +563,7 @@ export default function NotificationsScreen() {
   const unreadCount = combinedNotifications.filter((n) => !n.read).length;
   const appCount = combinedNotifications.filter((n) => n.type === 'application' || n.type === 'application_status').length;
   const msgCount = combinedNotifications.filter((n) => n.type === 'message').length;
-  const updateCount = combinedNotifications.filter((n) => n.type === 'verification' || n.type === 'general' || n.type === 'new_job').length;
+  const updateCount = combinedNotifications.filter((n) => n.type === 'verification' || n.type === 'general' || n.type === 'new_job' || n.type === 'announcement').length;
 
   const handleNotificationPress = async (notification: any) => {
     if (actionInProgress.current || !currentUserId) return;
@@ -574,7 +578,9 @@ export default function NotificationsScreen() {
       showToast({ type: 'error', message: 'Could not mark the notification as read. Please try again.' });
     }
 
-    if (notification.type === 'message') {
+    if (notification.type === 'announcement') {
+      setOpenedAnnouncement(notification);
+    } else if (notification.type === 'message') {
       if (currentUserId) {
         await markChatAsRead(notification.targetId, String(currentUserId));
       }
@@ -625,7 +631,7 @@ export default function NotificationsScreen() {
   };
 
   const getActionSources = (items: any[]) => getNotificationActionSources(items, [
-    ...apiNotifications, ...liveAppNotifications, ...chatNotifications,
+    ...apiNotifications, ...liveAppNotifications, ...chatNotifications, ...announcements,
   ]);
 
   const toggleSelection = (id: string) => {
@@ -754,6 +760,9 @@ export default function NotificationsScreen() {
         </ScrollView>
       </View>
 
+      {announcementsError && <TouchableOpacity onPress={retryAnnouncements} accessibilityRole="button" className="mx-5 mb-2 rounded-xl p-3" style={{ backgroundColor: colors.surface }}>
+        <Text className="text-xs" style={{ color: colors.accent }}>Could not refresh announcements. Tap to retry.</Text>
+      </TouchableOpacity>}
       {screenLoading ? (
         <View className="flex-1 items-center justify-center gap-3">
           <ActivityIndicator size="small" color={colors.accent} />
@@ -809,6 +818,20 @@ export default function NotificationsScreen() {
           />}
         />
       )}
+      <Modal visible={openedAnnouncement !== null} transparent animationType="fade" onRequestClose={() => setOpenedAnnouncement(null)}>
+        <View className="flex-1 items-center justify-center bg-black/60 px-5" >
+          <View className="w-full max-w-2xl rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border, maxHeight: '85%' }}>
+            <Text className="mb-2 text-xs font-semibold" style={{ color: colors.accent }}>Announcement</Text>
+            <Text className="mb-3 text-lg font-bold" style={{ color: colors.text }}>{openedAnnouncement?.title}</Text>
+            <ScrollView className="shrink" showsVerticalScrollIndicator>
+              <Text className="text-sm leading-6" style={{ color: colors.textSecondary }}>{openedAnnouncement?.message}</Text>
+            </ScrollView>
+            <TouchableOpacity onPress={() => setOpenedAnnouncement(null)} accessibilityRole="button" className="mt-5 min-h-12 items-center justify-center rounded-xl" style={{ backgroundColor: colors.primary }}>
+              <Text className="font-semibold text-white">Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
       <NotificationModal
         visible={deleteTargets !== null}
         title="Delete selected notifications?"

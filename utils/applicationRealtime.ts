@@ -2,7 +2,7 @@ import api from '@/api/axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Pusher from 'pusher-js/react-native';
 
-export type ResourceTopic = 'applications' | 'jobs' | 'profile';
+export type ResourceTopic = 'applications' | 'jobs' | 'profile' | 'announcements';
 export type ResourceChange = { topic: ResourceTopic; application_id?: number; job_id?: number };
 export type ApplicationChange = { application_id: number; job_id: number };
 export const applicationRealtimeEnabled = process.env.EXPO_PUBLIC_APPLICATION_REALTIME_ENABLED !== 'false';
@@ -56,7 +56,7 @@ async function start(current: Hub): Promise<void> {
     enabled: true, key: localKey, host: localHost,
     tls: process.env.EXPO_PUBLIC_REVERB_TLS !== 'false',
     port: Number(process.env.EXPO_PUBLIC_REVERB_PORT || '443'),
-    path: process.env.EXPO_PUBLIC_REVERB_PATH || '', topics: ['applications', 'jobs', 'profile'],
+    path: process.env.EXPO_PUBLIC_REVERB_PATH || '', topics: ['applications', 'jobs', 'profile', 'announcements'],
   } : (await api.get('/realtime/config', { timeout: 10000 })).data;
   if (!await stillCurrent(current)) { close(current); return; }
   if (!config?.enabled || !config.key || !config.host) return;
@@ -74,12 +74,19 @@ async function start(current: Hub): Promise<void> {
     } },
   });
   current.client = client;
-  client.connection.bind('state_change', ({ current: state }: { current: string }) => { if (state !== 'connected') status(current, false); });
   let userReady = false;
   const feedRequired = current.session.role === 'student' && config.topics?.includes('jobs');
   let feedReady = !feedRequired;
+  const announcementsRequired = config.topics?.includes('announcements');
+  let announcementsReady = !announcementsRequired;
+  client.connection.bind('state_change', ({ current: state }: { current: string }) => {
+    if (state !== 'connected') {
+      userReady = false; feedReady = !feedRequired; announcementsReady = !announcementsRequired;
+      status(current, false);
+    }
+  });
   const updateReady = () => {
-    const ready = userReady && feedReady;
+    const ready = userReady && feedReady && announcementsReady;
     if (ready) { if (current.retry) clearTimeout(current.retry); current.retry = undefined; current.failures = 0; }
     status(current, ready);
   };
@@ -101,6 +108,17 @@ async function start(current: Hub): Promise<void> {
   };
   bind(`private-application-updates.${current.session.userId}`, false);
   if (feedRequired) bind('private-job-feed', true);
+  if (announcementsRequired) {
+    const notices = client.subscribe('private-announcements');
+    notices.bind('pusher:subscription_succeeded', () => { announcementsReady = true; updateReady(); });
+    notices.bind('pusher:subscription_error', () => {
+      announcementsReady = false; status(current, false);
+      retry(current, () => { client.disconnect(); client.connect(); });
+    });
+    notices.bind('notice.changed', (change: { topic?: string }) => {
+      if (change?.topic === 'announcements') void emit(current, { topic: 'announcements' }).catch(() => close(current));
+    });
+  }
 }
 function attempt(current: Hub) {
   void start(current).catch(() => { status(current, false); retry(current, () => attempt(current)); });

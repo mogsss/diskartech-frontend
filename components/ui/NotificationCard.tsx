@@ -51,6 +51,7 @@ export default function NotificationCard({ notification, onPress, onLongPress, s
   } else if (notification.type !== 'message' && normalizedTitle.includes('interview')) {
     config = { icon: 'event-available', label: 'Interview' };
   }
+  if (notification.type === 'announcement') config = { icon: 'campaign', label: 'Announcement' };
   const unread = !notification.read;
   const hasDestination = ['message', 'new_job', 'application', 'application_status', 'verification'].includes(notification.type || '');
 

@@ -90,11 +90,13 @@ function transportFixture(discover = false, failDiscoveryOnce = false, role = ''
 
 test('client authorizes a private channel and discards events after an account change', async () => {
   const f = transportFixture(); await tick();
-  assert.equal(f.client.channel, 'private-application-updates.7');
+  assert.ok(f.channels.has('private-application-updates.7'));
+  assert.ok(f.channels.has('private-announcements'));
   let auth;
   await f.client.options.channelAuthorization.customHandler({ socketId: '123.456', channelName: f.client.channel }, (error, data) => { auth = { error, data }; });
   assert.equal(auth.error, null); assert.equal(f.writes[0].url, '/broadcasting/auth');
-  f.client.channelHandlers['pusher:subscription_succeeded'](); assert.deepEqual(f.ready, [true]);
+  f.client.channelHandlers['pusher:subscription_succeeded'](); assert.deepEqual(f.ready, []);
+  f.channels.get('private-announcements')['pusher:subscription_succeeded'](); assert.deepEqual(f.ready, [true]);
   f.client.channelHandlers['application.changed']({ application_id: 42, job_id: 1 }); await tick(); assert.equal(f.events.length, 1);
   f.switchAccount();
   f.client.channelHandlers['application.changed']({ application_id: 42, job_id: 1 }); await tick();
@@ -106,6 +108,17 @@ test('client authorizes a private channel and discards events after an account c
 
 test('unmounting before storage resolves never creates a WebSocket', async () => {
   const f = transportFixture(); f.stop(); await tick(); assert.equal(f.client, undefined);
+});
+
+test('announcement events use the shared connection and ignore malformed or stale-session events', async () => {
+  const f = transportFixture(); await tick(); const changes = [];
+  const stop = f.subscribeResourceChanges(change => changes.push(change), () => {}); await tick();
+  const notices = f.channels.get('private-announcements');
+  notices['notice.changed']({ topic: 'reports' }); await tick(); assert.equal(changes.length, 0);
+  notices['notice.changed']({ topic: 'announcements' }); await tick();
+  assert.deepEqual(changes.map(change => change.topic), ['announcements']);
+  f.switchAccount(); notices['notice.changed']({ topic: 'announcements' }); await tick();
+  assert.equal(changes.length, 1); assert.equal(f.client.closed, true); f.stop(); stop();
 });
 
 test('backend discovery and subscription retries recover without a screen restart', async () => {
@@ -128,7 +141,7 @@ test('one connection is shared by many screens and released only by the last scr
   const stops = Array.from({ length: 100 }, () => f.subscribeResourceChanges(() => {}, () => {}));
   await tick();
   assert.equal(f.clients.length, 1);
-  assert.equal(f.channels.size, 2);
+  assert.equal(f.channels.size, 3);
   f.stop(); stops.slice(0, -1).forEach(stop => stop());
   assert.notEqual(f.client.closed, true);
   stops.at(-1)(); assert.equal(f.client.closed, true);

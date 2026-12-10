@@ -19,11 +19,24 @@ const proxyPort = Number(process.env.TRIAL_PROXY_PORT || 18094);
 const origin = `http://127.0.0.1:${proxyPort}`;
 const env = { ...process.env, APP_ENV: 'testing', APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
   APP_DEBUG: 'false', APP_URL: origin, DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '',
-  SESSION_DRIVER: 'array', CACHE_STORE: 'array', QUEUE_CONNECTION: 'sync', BCRYPT_ROUNDS: '4',
+  SESSION_DRIVER: 'database', SESSION_SECURE_COOKIE: 'false', SESSION_DOMAIN: '', ADMIN_DOMAIN: '', CACHE_STORE: 'array', QUEUE_CONNECTION: 'sync', BCRYPT_ROUNDS: '4',
   APPLICATION_REALTIME_ENABLED: 'true', BROADCAST_CONNECTION: 'reverb',
   REVERB_APP_ID: 'local-trial', REVERB_APP_KEY: 'local-trial-key', REVERB_APP_SECRET: randomBytes(24).toString('hex'),
   REVERB_HOST: '127.0.0.1', REVERB_PORT: String(wsPort), REVERB_SCHEME: 'http', REVERB_ALLOWED_ORIGINS: 'localhost,127.0.0.1' };
 const servers = [], sockets = [];
+const adminCookies = new Map();
+let adminCsrf = '';
+async function adminRequest(route, body, method = 'GET') {
+  const response = await fetch(origin + route, { method, redirect: 'manual', headers: {
+    Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': adminCsrf,
+    Cookie: [...adminCookies].map(([key, value]) => `${key}=${value}`).join('; '),
+  }, body: body === undefined ? undefined : JSON.stringify(body) });
+  for (const cookie of response.headers.getSetCookie()) {
+    const pair = cookie.split(';')[0], index = pair.indexOf('=');
+    adminCookies.set(pair.slice(0, index), pair.slice(index + 1));
+  }
+  return response;
+}
 let logs = '';
 function server(args, executable = 'php') {
   const child = spawn(executable, args, { cwd: backend, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -54,7 +67,7 @@ function message(socket, name) {
 async function request(tokens, id, route, body, method = 'POST') {
   return fetch(origin + '/api' + route, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[id]}` }, body: body === undefined ? undefined : JSON.stringify(body) });
 }
-async function subscribe(tokens, id) {
+async function subscribe(tokens, id, requestedChannel) {
   const socket = new WebSocket(`ws://127.0.0.1:${proxyPort}/realtime/app/local-trial-key?protocol=7&client=js&version=8.6.0`, { origin: 'http://localhost' });
   sockets.push(socket);
   const established = message(socket, 'pusher:connection_established');
@@ -62,8 +75,10 @@ async function subscribe(tokens, id) {
   socket.events = []; socket.resources = [];
   socket.on('message', raw => { const data = JSON.parse(raw); if (data.event === 'application.changed') socket.events.push(JSON.parse(data.data)); if (data.event === 'resource.changed') socket.resources.push(JSON.parse(data.data)); if (data.event === 'pusher:ping') socket.send(JSON.stringify({ event: 'pusher:pong', data: {} })); });
   const { socket_id } = await established; socket.socketId = socket_id;
-  const channel = `private-application-updates.${id}`;
-  const auth = await request(tokens, id, '/broadcasting/auth', { socket_id, channel_name: channel });
+  const channel = requestedChannel || `private-application-updates.${id}`;
+  const auth = channel === 'private-admin-updates'
+    ? await adminRequest('/admin/broadcasting/auth', { socket_id, channel_name: channel }, 'POST')
+    : await request(tokens, id, '/broadcasting/auth', { socket_id, channel_name: channel });
   assert.equal(auth.status, 200, 'private channel authorization');
   const signed = await auth.json();
   const subscribed = message(socket, 'pusher_internal:subscription_succeeded');
@@ -110,6 +125,39 @@ ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
     assert.equal(discovered.enabled, true);
     assert.equal('secret' in discovered, false);
     const employer = await subscribe(tokens, 1), student = await subscribe(tokens, 2), household = await subscribe(tokens, 3), householdStudent = await subscribe(tokens, 4), unrelated = await subscribe(tokens, 5);
+    const loginPage = await adminRequest('/admin/login');
+    const loginHtml = await loginPage.text();
+    adminCsrf = loginHtml.match(/name="_token"[^>]*value="([^"]+)"/)?.[1] || '';
+    const login = await adminRequest('/admin/login', { email: 'trial-admin@example.test', password: 'Local-fixture-password1!' }, 'POST');
+    assert.equal(login.status, 302, 'local admin signs in');
+    const announcementPage = await adminRequest('/admin/announcements');
+    assert.equal(announcementPage.status, 200);
+    const announcementHtml = await announcementPage.text();
+    adminCsrf = announcementHtml.match(/name="csrf-token" content="([^"]+)"/)?.[1] || '';
+    assert.ok(adminCsrf, 'admin page contains a CSRF token');
+    assert.equal(announcementHtml.includes('setInterval('), false, 'admin bell has no recurring polling');
+    const adminSocket = await subscribe(tokens, 1, 'private-admin-updates');
+    const announcementSockets = await Promise.all([1, 2, 3].map(id => subscribe(tokens, id, 'private-announcements')));
+    const deliveries = [adminSocket, ...announcementSockets].map(socket => message(socket, 'notice.changed'));
+    const announcement = { request_key: require('node:crypto').randomUUID(), category: 'Service update', title: 'Local integration announcement', message: 'Only disposable test accounts receive this message.' };
+    const publish = await adminRequest('/admin/announcements', announcement, 'POST');
+    assert.equal(publish.status, 302, 'real admin publish endpoint');
+    for (const delivered of await Promise.all(deliveries)) assert.deepEqual(delivered, { topic: 'announcements' });
+    for (const id of [1, 2, 3]) {
+      const feed = await request(tokens, id, '/announcements', undefined, 'GET');
+      assert.equal(feed.status, 200); assert.equal((await feed.json()).announcements[0].title, announcement.title);
+    }
+    const replay = await adminRequest('/admin/announcements', announcement, 'POST');
+    assert.equal(replay.status, 302);
+    const history = await adminRequest('/admin/announcements/history');
+    assert.ok((await history.json()).html.includes(announcement.title));
+    const reportEvent = message(adminSocket, 'notice.changed');
+    const reportWrite = spawnSync('php', ['scripts/realtime-mutate.php', 'report'], { cwd: backend, env, encoding: 'utf8', windowsHide: true });
+    assert.equal(reportWrite.status, 0, reportWrite.stderr);
+    assert.deepEqual(await reportEvent, { topic: 'reports' });
+    const reports = await adminRequest('/admin/notifications/poll');
+    assert.equal(reports.status, 200); assert.equal((await reports.json()).pending_count, 1);
+    console.log('PASS: actual admin login, publish, saved history, all user roles, private announcement WebSockets, and admin report events.');
     const forbidden = await request(tokens, 5, '/broadcasting/auth', { socket_id: '123.456', channel_name: 'private-application-updates.2' });
     assert.equal(forbidden.status, 403);
     for (const [socket, id] of [[student, 2], [householdStudent, 4]]) {
@@ -147,6 +195,10 @@ ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
     console.log('PASS: employer and household hires deliver private WebSocket events through the production Apache proxy path.');
     // A real server outage must not turn a saved change into a failed API request.
     reverb.kill(); await new Promise(resolve => reverb.once('exit', resolve));
+    const offlinePublish = await adminRequest('/admin/announcements', { ...announcement, request_key: require('node:crypto').randomUUID(), title: 'Saved during socket outage' }, 'POST');
+    assert.equal(offlinePublish.status, 302);
+    const savedFeed = await request(tokens, 2, '/announcements', undefined, 'GET');
+    assert.equal((await savedFeed.json()).announcements.length, 2, 'socket outage does not lose persisted announcements');
     const duringOutage = await request(tokens, 1, '/employer/applications/100/status', { status: 'rejected' }, 'PUT');
     assert.equal(duringOutage.status, 200);
     console.log('PASS: an unavailable WebSocket server does not break the application API.');
