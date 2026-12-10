@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 
 import Avatar from '@/components/ui/Avatar';
 import StudentTabBarSpacer from '@/components/student/StudentTabBarSpacer';
+import StudentHeaderActions from '@/components/student/StudentHeaderActions';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import AddSkillModal from '@/components/student/modals/AddSkillModal';
 import EditAvailabilityModal from '@/components/student/modals/EditAvailabilityModal';
@@ -168,6 +169,7 @@ export default function ProfileScreen() {
       <View className="w-full max-w-2xl self-center shrink-0 px-6 pt-2 pb-3 flex-row items-center gap-3">
         <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" className="w-12 h-12 items-center justify-center"><MaterialIcons name="menu" size={23} color={colors.text} /></TouchableOpacity>
         <View className="flex-1"><Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }}>Profile</Text></View>
+        <StudentHeaderActions />
       </View>
       <ScrollView className="flex-1" contentContainerClassName="w-full max-w-2xl self-center pt-2 pb-6" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}>
         <View className="mx-6 mb-4 rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>

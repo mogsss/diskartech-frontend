@@ -4,6 +4,7 @@ import ConversationSelectionActions from '@/components/chat/ConversationSelectio
 import { useConversationSelection } from '@/hooks/useConversationSelection';
 import { mergeConversationThreads } from '@/utils/conversationActions';
 import StudentTabBarSpacer from '@/components/student/StudentTabBarSpacer';
+import StudentHeaderActions from '@/components/student/StudentHeaderActions';
 import SearchBar from '@/components/ui/SearchBar';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
@@ -300,9 +301,12 @@ export default function MessagesScreen() {
         <View className="flex-row items-center gap-3">
           <TouchableOpacity onPress={() => selection.mode ? selection.exit() : setDrawerVisible(true)} disabled={selection.busy} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={selection.mode ? 'Cancel conversation selection' : 'Open navigation menu'} className="w-12 h-12 items-center justify-center"><MaterialIcons name={selection.mode ? 'arrow-back' : 'menu'} size={23} color={colors.text} /></TouchableOpacity>
           <View className="flex-1"><Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }} numberOfLines={1}>{selection.mode ? `${selection.selectedCount} selected` : 'Messages'}</Text></View>
-          <ConversationSelectionActions selection={selection} disabled={loading || !filteredConversations.length} />
+          <StudentHeaderActions />
         </View>
         <View className="mt-3"><SearchBar placeholder="Search conversations" value={searchQuery} onChangeText={(value) => { if (selection.busy) return; selection.exit(); setSearchQuery(value); listRef.current?.scrollToOffset({ offset: 0, animated: false }); }} onSearch={() => Keyboard.dismiss()} /></View>
+        <View className="flex-row justify-end">
+          <ConversationSelectionActions selection={selection} disabled={loading || !filteredConversations.length} />
+        </View>
         <View className="flex-row items-center gap-2 mt-3">
           {(['All', 'Unread'] as const).map((filter) => {
             const selected = activeFilter === filter;

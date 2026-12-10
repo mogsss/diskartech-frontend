@@ -64,6 +64,7 @@ async function fixture({ initiallySaved = false, fail = false, gps = false, dela
     '@/hooks/useUnreadNotifications': { useUnreadNotifications: () => ({ hasUnread: false }) },
     '@/components/student/HomeJobCard': 'HomeJobCard', '@/components/ui/SearchBar': 'SearchBar',
     '@/components/student/StudentTabBarSpacer': 'StudentTabBarSpacer',
+    '@/components/student/StudentHeaderActions': 'StudentHeaderActions',
     '@/components/ui/SafeStatusBar': 'SafeStatusBar', '@/components/ui/modals/SideDrawerMenu': 'SideDrawerMenu',
   };
   dependencies['@/utils/applicationRefresh'] = { startApplicationRefresh: () => () => {} };

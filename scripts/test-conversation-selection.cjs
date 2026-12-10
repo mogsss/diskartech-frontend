@@ -146,6 +146,7 @@ function screenFixture(role) {
   };
   for (const component of ['Avatar', 'SearchBar', 'SafeStatusBar', 'DrawerMenuButton']) dependencies[`@/components/ui/${component}`] = component;
   dependencies['@/components/student/StudentTabBarSpacer'] = 'Spacer';
+  dependencies['@/components/student/StudentHeaderActions'] = 'StudentHeaderActions';
   dependencies['@/components/employer/EmployerTabBarSpacer'] = 'Spacer';
   dependencies['@/components/ui/modals/SideDrawerMenu'] = 'Drawer';
   dependencies['@/components/ui/modals/NotificationModal'] = 'NotificationModal';
