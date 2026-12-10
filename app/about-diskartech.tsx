@@ -1,4 +1,4 @@
-import SupportAiModal from '@/components/common/SupportAiModal';
+import { useDaraSupport } from '@/components/common/DaraSupportProvider';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -70,7 +70,7 @@ const RESOURCES: {
 export default function AboutDiskarTechScreen() {
   const { isDark, colors } = useDarkMode();
   const insets = useSafeAreaInsets();
-  const [aiModalVisible, setAiModalVisible] = useState(false);
+  const { openDara } = useDaraSupport();
   const [activeFeature, setActiveFeature] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [openingWebsite, setOpeningWebsite] = useState(false);
@@ -188,7 +188,7 @@ export default function AboutDiskarTechScreen() {
             <View className="flex-1"><Text className="text-base font-bold" style={{ color: colors.text }}>Meet DARA</Text><Text className="text-xs leading-5 mt-1" style={{ color: accentText }}>Your AI support assistant</Text></View>
           </View>
           <Text className="text-sm leading-6 mb-4" style={{ color: colors.textSecondary }}>Ask about applications, verification, schedules, contracts, and employment certificates.</Text>
-          <TouchableOpacity onPress={() => setAiModalVisible(true)} accessibilityRole="button" accessibilityLabel="Chat with DARA" activeOpacity={0.75} className="min-h-12 rounded-xl flex-row items-center justify-center gap-2 px-4 py-3" style={{ backgroundColor: accentSurface }}>
+          <TouchableOpacity onPress={openDara} accessibilityRole="button" accessibilityLabel="Chat with DARA" activeOpacity={0.75} className="min-h-12 rounded-xl flex-row items-center justify-center gap-2 px-4 py-3" style={{ backgroundColor: accentSurface }}>
             <MaterialIcons name="chat-bubble-outline" size={19} color={accentText} />
             <Text className="text-sm font-semibold" style={{ color: accentText }}>Chat with DARA</Text>
           </TouchableOpacity>
@@ -246,7 +246,6 @@ export default function AboutDiskarTechScreen() {
         </View>
       </ScrollView>
 
-      <SupportAiModal visible={aiModalVisible} onClose={() => setAiModalVisible(false)} />
       <NotificationModal visible={!!notice} title={notice?.title ?? ''} message={notice?.message ?? ''} iconName="error-outline" iconColor={colors.primary} primaryButtonText="OK" onPrimaryPress={() => setNotice(null)} />
     </View>
   );

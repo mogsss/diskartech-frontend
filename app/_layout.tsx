@@ -4,15 +4,10 @@ import { ToastProvider } from '@/hooks/useToast';
 
 import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
 
-// Disable Reanimated strict-mode warnings for reading/writing shared values during component render
-configureReanimatedLogger({
-  level: ReanimatedLogLevel.warn,
-  strict: false,
-});
-
 import { Colors } from '@/constants/colors';
 import StartupConsentGate, { useStartupConsent } from '@/components/common/StartupConsentGate';
 import OfflineBanner from '@/components/common/OfflineBanner';
+import DaraSupportProvider from '@/components/common/DaraSupportProvider';
 import { getLoggedInUserId } from '@/utils/chat';
 import {
   registerAndSyncPushToken,
@@ -39,6 +34,12 @@ import { Platform, Text, TextInput } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DarkModeProvider, useDarkMode } from '@/hooks/useDarkMode';
+
+// Disable Reanimated strict-mode warnings for reading/writing shared values during component render
+configureReanimatedLogger({
+  level: ReanimatedLogLevel.warn,
+  strict: false,
+});
 
 // Prevent splash screen auto-hiding until custom fonts are ready
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -192,6 +193,7 @@ function RootLayoutNav() {
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <ToastProvider>
       <OfflineBanner>
+      <DaraSupportProvider>
       <Stack screenOptions={{ ...stackScreenOptions, contentStyle: { backgroundColor: colors.background } }}>
         {/* Splash & onboarding */}
         <Stack.Screen name="index" />
@@ -234,6 +236,7 @@ function RootLayoutNav() {
         <Stack.Screen name="help-center" />
         <Stack.Screen name="about-diskartech" />
       </Stack>
+      </DaraSupportProvider>
       </OfflineBanner>
       </ToastProvider>
       </StartupConsentGate>

@@ -15,7 +15,7 @@ import api from '@/api/axios';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import ReportModal from '@/components/common/ReportModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import SupportAiModal from '@/components/common/SupportAiModal';
+import { useDaraSupport } from '@/components/common/DaraSupportProvider';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import { FAQ_DATA } from '@/data/faqs';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -53,7 +53,7 @@ export default function HelpCenterScreen() {
 
   // New report modal & AI chat modal
   const [reportModalVisible, setReportModalVisible] = useState(false);
-  const [aiChatModalVisible, setAiChatModalVisible] = useState(false);
+  const { openDara, closeDara } = useDaraSupport();
   const [notification, setNotification] = useState<{
     visible: boolean;
     title: string;
@@ -74,7 +74,7 @@ export default function HelpCenterScreen() {
       const stored = await AsyncStorage.getItem('userData');
       const user = stored ? JSON.parse(stored) : null;
       if (user?.role === 'student' || (!user?.role && user?.student_school_name)) {
-        setAiChatModalVisible(false);
+        closeDara();
         router.push({ pathname: '/students/report', params: { targetName: 'DiskarTech Platform Safety', targetType: 'user' } });
         return;
       }
@@ -447,7 +447,7 @@ export default function HelpCenterScreen() {
             </View>
 
             <TouchableOpacity
-              onPress={() => setAiChatModalVisible(true)}
+              onPress={openDara}
               style={{ backgroundColor: ACCENT_RED }}
               className="mt-3 py-3.5 rounded-xl flex-row items-center justify-center gap-2 active:opacity-80 shadow-sm"
             >
@@ -635,13 +635,6 @@ export default function HelpCenterScreen() {
             iconColor: '#16A34A',
           });
         }}
-      />
-
-      {/* DiskarTech AI Support Chat Modal */}
-      <SupportAiModal
-        visible={aiChatModalVisible}
-        onClose={() => setAiChatModalVisible(false)}
-        onOpenFileReport={openReport}
       />
 
       <NotificationModal
