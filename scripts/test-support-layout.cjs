@@ -1,0 +1,59 @@
+/* global __dirname */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+const jsx = (type, props) => ({ type, props });
+
+function fixture(platform) {
+  const slots = [], effects = [], keyboard = {}; let cursor = 0, tree, closed = 0, dismissed = 0;
+  const react = {
+    useState(initial) { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }]; },
+    useRef(initial) { const i = cursor++; if (!(i in slots)) slots[i] = { current: initial }; return slots[i]; },
+    useEffect(callback, deps) { const i = cursor++, previous = slots[i]; if (!previous || deps.some((item, n) => item !== previous[n])) { slots[i] = deps; effects.push(callback); } },
+  };
+  const dependencies = {
+    react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { Modal: 'Modal', View: 'View', Text: 'Text', TextInput: 'Input', TouchableOpacity: 'Button', ScrollView: 'Scroll',
+      ActivityIndicator: 'Spinner', KeyboardAvoidingView: 'KeyboardAvoider', Platform: { OS: platform },
+      Keyboard: { dismiss() { dismissed++; }, addListener: (name, callback) => { keyboard[name] = callback; return { remove() {} }; } } },
+    'react-native-safe-area-context': { SafeAreaProvider: 'SafeProvider', SafeAreaView: 'SafeArea' },
+    '@expo/vector-icons': { MaterialIcons: 'Icon' }, '@/api/axios': { post() { assert.fail('Layout checks must not contact DARA'); } },
+    '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: { surface: '#fff', background: '#eee', text: '#111' }, isDark: false }) },
+    'react-native-markdown-display': 'Markdown',
+  };
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../components/common/SupportAiModal.tsx'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText, { exports, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; }, setTimeout() {} });
+  function find(node, type, predicate = () => true) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) return node.map(child => find(child, type, predicate)).find(Boolean);
+    return node.type === type && predicate(node.props) ? node.props : find(node.props?.children, type, predicate);
+  }
+  const f = {
+    render() { cursor = 0; tree = exports.default({ visible: true, onClose: () => { closed++; } }); effects.splice(0).forEach(effect => effect()); return f; },
+    node(type, predicate) { return find(tree, type, predicate); },
+    keyboard(show) { keyboard[platform === 'ios' ? show ? 'keyboardWillShow' : 'keyboardWillHide' : show ? 'keyboardDidShow' : 'keyboardDidHide']({ endCoordinates: { height: 320 } }); return f.render(); },
+    get closed() { return closed; }, get dismissed() { return dismissed; },
+  };
+  return f.render();
+}
+
+for (const platform of ['android', 'ios']) test(`${platform}: full-screen support keeps the composer above the keyboard without double insets`, () => {
+  const f = fixture(platform);
+  assert.equal(f.node('Modal').transparent, false); assert.equal(f.node('Modal').presentationStyle, 'fullScreen');
+  assert.equal(f.node('View').style.flex, 1); assert.equal(f.node('View').style.height, undefined);
+  assert.equal(f.node('View').style.borderTopLeftRadius, undefined);
+  assert.equal(f.node('KeyboardAvoider').behavior, platform === 'ios' ? 'padding' : undefined);
+  assert.ok(f.node('SafeArea').edges.includes('bottom'));
+  f.keyboard(true);
+  assert.equal(f.node('SafeArea').edges.includes('bottom'), false);
+  assert.equal(f.node('KeyboardAvoider').style.paddingBottom, undefined, 'native resize/KAV owns keyboard avoidance');
+  assert.equal(f.node('View').style.flex, 1, 'the content continues filling the available viewport');
+  f.keyboard(false); assert.ok(f.node('SafeArea').edges.includes('bottom'));
+  f.node('Button', props => props.accessibilityLabel === 'Close DARA chat').onPress();
+  assert.equal(f.closed, 1); assert.equal(f.dismissed, 1);
+});

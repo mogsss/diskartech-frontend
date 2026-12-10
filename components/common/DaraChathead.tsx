@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, AppState, Keyboard, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { clampDara, daraBounds, DARA_IDLE_MS, DARA_IDLE_OPACITY, DARA_SIZE, snapDara } from '@/utils/daraChathead';
+import { clampDara, daraBounds, DARA_COLOR, DARA_IDLE_MS, DARA_IDLE_OPACITY, DARA_SIZE, snapDara } from '@/utils/daraChathead';
 
 export default function DaraChathead({ visible, onOpen }: { visible: boolean; onOpen: () => void }) {
   const { colors } = useDarkMode();
@@ -98,13 +98,13 @@ export default function DaraChathead({ visible, onOpen }: { visible: boolean; on
           onPress={() => { if (!dragging.current && !suppressTap.current) { wake(); onOpen(); } }}
           style={({ pressed }) => ({
             flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: DARA_SIZE / 2,
-            backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.surface,
+            backgroundColor: DARA_COLOR, borderWidth: 2, borderColor: colors.surface,
             shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 7,
             transform: [{ scale: pressed ? 0.96 : 1 }],
           })}
         >
-          <MaterialIcons name="smart-toy" size={25} color="#FFFFFF" accessible={false} />
-          <Text style={{ color: '#FFFFFF', fontSize: 9, lineHeight: 12, fontWeight: '700', letterSpacing: 0.7 }}>DARA</Text>
+          <MaterialIcons name="smart-toy" size={30} color="#FFFFFF" accessible={false} />
+          <Text style={{ color: '#FFFFFF', fontSize: 10, lineHeight: 14, fontWeight: '700', letterSpacing: 0.7 }}>DARA</Text>
         </Pressable>
       </Animated.View>
     </View>

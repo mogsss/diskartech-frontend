@@ -171,8 +171,8 @@ test('fading followed by repeated drag releases and cancellation never mixes nat
 });
 
 test('position stays on its selected edge across resizing and stays above navigation', () => {
-  const f = bubbleFixture(); f.resize(844, 390); assert.equal(f.point.x, 772);
-  assert.ok(f.point.y + geometry.DARA_SIZE < 390); f.resize(390, 844); assert.equal(f.point.x, 318); f.unmount();
+  const f = bubbleFixture(); f.resize(844, 390); assert.equal(f.point.x + geometry.DARA_SIZE + 12, 844);
+  assert.ok(f.point.y + geometry.DARA_SIZE < 390); f.resize(390, 844); assert.equal(f.point.x + geometry.DARA_SIZE + 12, 390); f.unmount();
 });
 
 test('authenticated screens share one support session across navigation and hide the head while open', async () => {

@@ -1,4 +1,5 @@
-export const DARA_SIZE = 60;
+export const DARA_SIZE = 72;
+export const DARA_COLOR = '#DC2626';
 export const DARA_IDLE_MS = 5000;
 export const DARA_IDLE_OPACITY = 0.4;
 
