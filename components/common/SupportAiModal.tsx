@@ -87,8 +87,8 @@ export default function SupportAiModal({
     }
   }, [visible, messages]);
 
-  // Track keyboard visibility for input spacing and scrolling. Android's native modal
-  // already resizes for the keyboard; iOS uses KeyboardAvoidingView below.
+  // Track keyboard visibility for input spacing and scrolling. Explicit avoidance is
+  // needed on Android too, where edge-to-edge modals may not resize above the IME.
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -189,7 +189,7 @@ export default function SupportAiModal({
       navigationBarTranslucent={true}
     >
       <SafeAreaProvider>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: colors.surface }}>
       <SafeAreaView edges={keyboardHeight > 0 ? ['left', 'right'] : ['left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.surface }}>
         <View
           style={{
@@ -258,6 +258,7 @@ export default function SupportAiModal({
           {/* Chat Messages Body */}
           <ScrollView
             ref={scrollViewRef}
+            onLayout={() => scrollViewRef.current?.scrollToEnd({ animated: false })}
             style={{ flex: 1, paddingHorizontal: 16, paddingTop: 12, backgroundColor: colors.background }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"

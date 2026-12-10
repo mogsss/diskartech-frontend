@@ -47,7 +47,7 @@ for (const platform of ['android', 'ios']) test(`${platform}: full-screen suppor
   assert.equal(f.node('Modal').transparent, false); assert.equal(f.node('Modal').presentationStyle, 'fullScreen');
   assert.equal(f.node('View').style.flex, 1); assert.equal(f.node('View').style.height, undefined);
   assert.equal(f.node('View').style.borderTopLeftRadius, undefined);
-  assert.equal(f.node('KeyboardAvoider').behavior, platform === 'ios' ? 'padding' : undefined);
+  assert.equal(f.node('KeyboardAvoider').behavior, platform === 'ios' ? 'padding' : 'height');
   assert.ok(f.node('SafeArea').edges.includes('bottom'));
   f.keyboard(true);
   assert.equal(f.node('SafeArea').edges.includes('bottom'), false);

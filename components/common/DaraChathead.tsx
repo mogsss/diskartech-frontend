@@ -1,12 +1,10 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, Keyboard, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Keyboard, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useDarkMode } from '@/hooks/useDarkMode';
 import { clampDara, daraBounds, DARA_COLOR, DARA_IDLE_MS, DARA_IDLE_OPACITY, DARA_SIZE, snapDara } from '@/utils/daraChathead';
 
 export default function DaraChathead({ visible, onOpen }: { visible: boolean; onOpen: () => void }) {
-  const { colors } = useDarkMode();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const bounds = useMemo(() => daraBounds(width, height, insets), [width, height, insets]);
@@ -90,9 +88,7 @@ export default function DaraChathead({ visible, onOpen }: { visible: boolean; on
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 40 }]}>
       <Animated.View {...pan.panHandlers} style={{
         position: 'absolute', left: 0, top: 0, transform: position.getTranslateTransform(), opacity,
-        width: DARA_SIZE, height: DARA_SIZE, borderRadius: DARA_SIZE / 2,
-        backgroundColor: colors.surface, borderWidth: 2, borderColor: DARA_COLOR,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 7,
+        width: DARA_SIZE, height: DARA_SIZE,
       }}>
         <Pressable
           accessibilityRole="button"
@@ -102,11 +98,10 @@ export default function DaraChathead({ visible, onOpen }: { visible: boolean; on
           onPressOut={rest}
           onPress={() => { if (!dragging.current && !suppressTap.current) { wake(); onOpen(); } }}
           style={{
-            flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: DARA_SIZE / 2,
+            flex: 1, alignItems: 'center', justifyContent: 'center',
           }}
         >
-          <MaterialIcons name="smart-toy" size={30} color={DARA_COLOR} accessible={false} />
-          <Text style={{ color: DARA_COLOR, fontSize: 10, lineHeight: 14, fontWeight: '700', letterSpacing: 0.7 }}>DARA</Text>
+          <MaterialIcons name="smart-toy" size={44} color={DARA_COLOR} accessible={false} />
         </Pressable>
       </Animated.View>
     </View>

@@ -6,8 +6,8 @@ providers. Signed-in student, employer, and household screens share the existing
 conversation while navigating. A new login/session remounts the modal so another account
 does not inherit its conversation. No new AI endpoint or native dependency is introduced.
 
-The 72px DARA bubble has a theme-surface background with a red icon, label, and outline.
-It starts at the right edge above the floating navigation. It can be
+The DARA launcher shows only a 44px red robot icon, with an invisible 72px touch target.
+It has no background, label, outline, or shadow. It starts at the right edge above the floating navigation. It can be
 dragged within the safe area and snaps to the nearest edge on release. Dragging does not
 open support. Its position is retained across screen changes, with bounds adjusted after
 resizing. After five seconds without bubble interaction, opacity animates to 40%; touching
@@ -31,6 +31,6 @@ checks catch this failure before publication. An Android device check is still r
 to confirm behavior on the user's installed app.
 
 The chat opens as an opaque, borderless full-screen modal. Safe-area padding keeps the
-header and composer clear of system controls. Android's modal window resizes for the
-keyboard; iOS uses KeyboardAvoidingView. The old 90% height and manual keyboard-height
+header and composer clear of system controls. KeyboardAvoidingView explicitly uses
+height adjustment on Android and padding on iOS. The old 90% height and manual keyboard-height
 padding were removed to avoid a visible outer sheet margin and double keyboard offsets.
