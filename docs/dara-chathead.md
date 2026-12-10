@@ -30,7 +30,10 @@ regression fixture models this promotion so fade, repeated drag/release, and can
 checks catch this failure before publication. An Android device check is still required
 to confirm behavior on the user's installed app.
 
-The chat opens as an opaque, borderless full-screen modal. Safe-area padding keeps the
+The chat opens as a borderless full-screen overlay in the existing app window. This avoids
+Android native-dialog navigation-bar scrims that can show as a white bottom strip despite
+the app's dark theme. Android hardware Back and the Close button dismiss the chat.
+Safe-area padding keeps the
 header and composer clear of system controls. KeyboardAvoidingView explicitly uses
 height adjustment on Android and padding on iOS. The old 90% height and manual keyboard-height
 padding were removed to avoid a visible outer sheet margin and double keyboard offsets.

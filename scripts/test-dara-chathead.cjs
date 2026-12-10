@@ -107,6 +107,7 @@ function providerFixture(initialPath = '/students/home') {
     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@react-native-async-storage/async-storage': { multiGet: async keys => { if (pending) await pending; return keys.map(key => [key, storage.get(key) ?? null]); } },
     'expo-router': { router: { push: route => routes.push(route) }, usePathname: () => pathname },
+    'react-native': { View: 'ScreenContainer' },
     '@/components/common/StartupConsentGate': { useStartupConsent: () => accepted },
     '@/utils/daraChathead': geometry, './DaraChathead': 'Bubble', './SupportAiModal': 'SupportModal',
   }).default;

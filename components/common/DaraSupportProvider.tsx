@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, usePathname } from 'expo-router';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { View } from 'react-native';
 import { useStartupConsent } from '@/components/common/StartupConsentGate';
 import { isDaraScreen } from '@/utils/daraChathead';
 import DaraChathead from './DaraChathead';
@@ -52,7 +53,9 @@ export default function DaraSupportProvider({ children }: { children: React.Reac
 
   return (
     <DaraContext.Provider value={value}>
-      {children}
+      <View style={{ flex: 1 }} importantForAccessibility={eligible && visible ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={eligible && visible}>
+        {children}
+      </View>
       <DaraChathead visible={eligible && !visible} onOpen={openDara} />
       {session && <SupportAiModal key={`${session.userId}:${session.revision}`} visible={eligible && visible} onClose={closeDara} />}
     </DaraContext.Provider>

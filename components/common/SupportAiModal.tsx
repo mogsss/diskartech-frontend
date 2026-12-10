@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Modal,
+  BackHandler,
   View,
   Text,
   TextInput,
@@ -10,8 +10,9 @@ import {
   Keyboard,
   Platform,
   KeyboardAvoidingView,
+  StyleSheet,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import api from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -116,6 +117,15 @@ export default function SupportAiModal({
     onClose();
   };
 
+  useEffect(() => {
+    if (!visible) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      Keyboard.dismiss(); setKeyboardHeight(0); onClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [visible, onClose]);
+
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();
     if (!text || isLoading) return;
@@ -178,17 +188,14 @@ export default function SupportAiModal({
     setMessages([getInitialMessage()]);
   };
 
+  if (!visible) return null;
+
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent={false}
-      presentationStyle="fullScreen"
-      onRequestClose={handleClose}
-      statusBarTranslucent={true}
-      navigationBarTranslucent={true}
+    <View
+      testID="dara-chat-overlay"
+      accessibilityViewIsModal
+      style={{ ...StyleSheet.absoluteFillObject, zIndex: 80, backgroundColor: colors.surface }}
     >
-      <SafeAreaProvider>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: colors.surface }}>
       <SafeAreaView edges={keyboardHeight > 0 ? ['left', 'right'] : ['left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.surface }}>
         <View
@@ -474,7 +481,6 @@ export default function SupportAiModal({
         </View>
       </SafeAreaView>
       </KeyboardAvoidingView>
-      </SafeAreaProvider>
-    </Modal>
+    </View>
   );
 }
