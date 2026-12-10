@@ -85,6 +85,7 @@ function fixture({ user = { id: 3, role: 'household', email: 'household@example.
     '@/components/ui/modals/LoadingModal': 'LoadingModal', '@/components/ui/modals/DocumentViewerModal': 'DocumentViewer',
     '@/components/ui/modals/NotificationModal': 'Notice', '@/components/ui/modals/SideDrawerMenu': 'Drawer',
     '@/components/ui/DrawerMenuButton': 'DrawerButton', '@/components/ui/haptic-tab': { HapticTab: 'HapticTab' },
+    '@/components/common/AccountHeaderActions': 'AccountHeaderActions',
     '@/constants/colors': { Colors: { gray400: '#999' } },
     '@/hooks/useUnreadNotifications': { useUnreadNotifications: () => ({ unreadMessagesCount: 0 }) },
   };

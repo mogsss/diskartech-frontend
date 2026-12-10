@@ -4,6 +4,7 @@ import ConversationSelectionActions from '@/components/chat/ConversationSelectio
 import { useConversationSelection } from '@/hooks/useConversationSelection';
 import { mergeConversationThreads } from '@/utils/conversationActions';
 import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
+import AccountHeaderActions from '@/components/common/AccountHeaderActions';
 import SearchBar from '@/components/ui/SearchBar';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
@@ -309,9 +310,12 @@ export default function EmployerMessagesScreen() {
           <View className="flex-1">
             <Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }} numberOfLines={1}>{selection.mode ? `${selection.selectedCount} selected` : 'Messages'}</Text>
           </View>
-          <ConversationSelectionActions selection={selection} disabled={loading || !filteredConversations.length} />
+          <AccountHeaderActions />
         </View>
         <View className="mt-3"><SearchBar placeholder="Search conversations" value={searchQuery} onChangeText={(value) => { if (selection.busy) return; selection.exit(); setSearchQuery(value); listRef.current?.scrollToOffset({ offset: 0, animated: false }); }} onSearch={() => Keyboard.dismiss()} /></View>
+        <View className="flex-row justify-end">
+          <ConversationSelectionActions selection={selection} disabled={loading || !filteredConversations.length} />
+        </View>
         <View className="flex-row items-center gap-2 mt-3">
           {(['All', 'Unread'] as const).map((filter) => {
             const selected = activeFilter === filter;

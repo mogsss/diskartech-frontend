@@ -1,6 +1,7 @@
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import Avatar from '@/components/ui/Avatar';
 import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
+import AccountHeaderActions from '@/components/common/AccountHeaderActions';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -600,7 +601,8 @@ export default function EmployerProfileScreen() {
       <SafeStatusBar />
       <View className="w-full max-w-2xl self-center shrink-0 px-6 pt-2 pb-3 flex-row items-center gap-3">
         <DrawerMenuButton onPress={() => setDrawerVisible(true)} />
-        <Text className="flex-1 text-xl font-bold tracking-tight" style={{ color: colors.text }}>{isHousehold ? 'Household profile' : 'Business profile'}</Text>
+        <Text className="flex-1 text-xl font-bold tracking-tight" numberOfLines={1} style={{ color: colors.text }}>{isHousehold ? 'Household profile' : 'Business profile'}</Text>
+        <AccountHeaderActions />
       </View>
       <ScrollView className="flex-1" contentContainerClassName="w-full max-w-2xl self-center pt-2 pb-6" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}>
         <View className="mx-6 mb-4 rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>

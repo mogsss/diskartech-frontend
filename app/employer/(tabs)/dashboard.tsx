@@ -15,7 +15,7 @@ import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
 import DrawerMenuButton from '@/components/ui/DrawerMenuButton';
 import api, { STORAGE_URL } from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
+import AccountHeaderActions from '@/components/common/AccountHeaderActions';
 
 type IconName = keyof typeof MaterialIcons.glyphMap;
 
@@ -46,13 +46,11 @@ function jobIsActive(job: any) {
 
 export default function SharedDashboardScreen() {
   const { colors, isDark } = useDarkMode();
-  const { hasUnread: hasUnreadNotifs } = useUnreadNotifications();
   const { type } = useLocalSearchParams<{ type?: string }>();
   const isHousehold = type === 'household';
   const role = isHousehold ? 'household' : 'business';
   const verificationRoute = `/employer/verification-status?type=${role}` as const;
   const jobsRoute = `/employer/(tabs)/jobs?type=${role}` as const;
-  const profileRoute = `/employer/(tabs)/profile?type=${role}` as const;
   const accent = isDark ? colors.accent : colors.primary;
   const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
   const subtle = isDark ? '#263449' : '#F1F5F9';
@@ -217,13 +215,7 @@ export default function SharedDashboardScreen() {
       <View className="w-full max-w-2xl self-center px-6 pt-2 pb-3 flex-row items-center gap-3">
         <DrawerMenuButton onPress={() => setDrawerVisible(true)} />
         <Text className="flex-1 text-xl font-bold tracking-tight" style={{ color: colors.text }}>DiskarTech<Text style={{ color: colors.primary }}>.</Text></Text>
-        <TouchableOpacity onPress={() => router.push('/notifications')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={hasUnreadNotifs ? 'Notifications, unread updates' : 'Notifications'} className="w-12 h-12 items-center justify-center">
-          <MaterialIcons name="notifications-none" size={23} color={colors.text} />
-          {hasUnreadNotifs && <View className="absolute top-2 right-2 w-2 h-2 rounded-full border" style={{ backgroundColor: colors.primary, borderColor: colors.background }} />}
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => router.push(profileRoute)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View your profile">
-          <Avatar uri={avatarUri || ''} name={getInitials(displayName)} size={42} />
-        </TouchableOpacity>
+        <AccountHeaderActions />
       </View>
 
       <View className="flex-1">

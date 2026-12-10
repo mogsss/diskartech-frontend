@@ -2,6 +2,7 @@ import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api, { STORAGE_URL } from '@/api/axios';
 import JobDetailsModal from '@/components/employer/modals/JobDetailsModal';
 import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
+import AccountHeaderActions from '@/components/common/AccountHeaderActions';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
 import DrawerMenuButton from '@/components/ui/DrawerMenuButton';
@@ -221,13 +222,17 @@ export default function EmployerJobsScreen() {
     <View style={{ backgroundColor: colors.background }} className="flex-1">
       <SafeStatusBar backgroundColor={colors.background} />
       <View className="w-full max-w-2xl self-center px-6 pt-2 pb-4">
-        <View className="flex-row items-center justify-between mb-5">
-          <View className="flex-row items-center gap-3">
+        <View className="flex-row items-center gap-3 mb-5">
             <DrawerMenuButton onPress={() => setDrawerVisible(true)} />
-            <Text className="text-[10px] font-semibold tracking-widest" style={{ color: colors.textSecondary }}>
-              {isHousehold ? 'HOUSEHOLD' : 'EMPLOYER'}
+            <Text className="flex-1 text-xl font-bold tracking-tight" style={{ color: colors.text }}>
+              Jobs
             </Text>
-          </View>
+            <AccountHeaderActions />
+        </View>
+        <View className="flex-row items-start gap-3 mb-1.5">
+          <Text className="flex-1 text-[28px] font-bold tracking-tight" style={{ color: colors.text }}>
+            {isHousehold ? 'Household Openings' : 'Job Listings'}
+          </Text>
           <TouchableOpacity
             onPress={handlePostJob}
             accessibilityRole="button"
@@ -240,9 +245,6 @@ export default function EmployerJobsScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text className="text-[28px] font-bold tracking-tight mb-1.5" style={{ color: colors.text }}>
-          {isHousehold ? 'Household Openings' : 'Job Listings'}
-        </Text>
         <Text className="text-sm leading-5 mb-5" style={{ color: colors.textSecondary }}>
           Keep track of your openings and applicants.
         </Text>
