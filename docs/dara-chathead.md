@@ -6,7 +6,8 @@ providers. Signed-in student, employer, and household screens share the existing
 conversation while navigating. A new login/session remounts the modal so another account
 does not inherit its conversation. No new AI endpoint or native dependency is introduced.
 
-The 72px brand-red DARA bubble starts at the right edge above the floating navigation. It can be
+The 72px DARA bubble has a theme-surface background with a red icon, label, and outline.
+It starts at the right edge above the floating navigation. It can be
 dragged within the safe area and snaps to the nearest edge on release. Dragging does not
 open support. Its position is retained across screen changes, with bounds adjusted after
 resizing. After five seconds without bubble interaction, opacity animates to 40%; touching

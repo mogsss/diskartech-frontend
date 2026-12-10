@@ -88,7 +88,12 @@ export default function DaraChathead({ visible, onOpen }: { visible: boolean; on
 
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 40 }]}>
-      <Animated.View {...pan.panHandlers} style={{ position: 'absolute', left: 0, top: 0, transform: position.getTranslateTransform(), opacity, width: DARA_SIZE, height: DARA_SIZE }}>
+      <Animated.View {...pan.panHandlers} style={{
+        position: 'absolute', left: 0, top: 0, transform: position.getTranslateTransform(), opacity,
+        width: DARA_SIZE, height: DARA_SIZE, borderRadius: DARA_SIZE / 2,
+        backgroundColor: colors.surface, borderWidth: 2, borderColor: DARA_COLOR,
+        shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 7,
+      }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Chat with DARA"
@@ -96,15 +101,12 @@ export default function DaraChathead({ visible, onOpen }: { visible: boolean; on
           onPressIn={() => { suppressTap.current = false; wake(); }}
           onPressOut={rest}
           onPress={() => { if (!dragging.current && !suppressTap.current) { wake(); onOpen(); } }}
-          style={({ pressed }) => ({
+          style={{
             flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: DARA_SIZE / 2,
-            backgroundColor: DARA_COLOR, borderWidth: 2, borderColor: colors.surface,
-            shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 7,
-            transform: [{ scale: pressed ? 0.96 : 1 }],
-          })}
+          }}
         >
-          <MaterialIcons name="smart-toy" size={30} color="#FFFFFF" accessible={false} />
-          <Text style={{ color: '#FFFFFF', fontSize: 10, lineHeight: 14, fontWeight: '700', letterSpacing: 0.7 }}>DARA</Text>
+          <MaterialIcons name="smart-toy" size={30} color={DARA_COLOR} accessible={false} />
+          <Text style={{ color: DARA_COLOR, fontSize: 10, lineHeight: 14, fontWeight: '700', letterSpacing: 0.7 }}>DARA</Text>
         </Pressable>
       </Animated.View>
     </View>
