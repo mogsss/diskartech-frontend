@@ -526,7 +526,7 @@ export default function HomeScreen() {
         </View>
         <View className="flex-row items-center">
           <TouchableOpacity onPress={() => { void toggleDarkMode(); }} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'} className="w-12 h-12 items-center justify-center">
-            <MaterialIcons name={isDark ? 'light-mode' : 'dark-mode'} size={23} color={colors.text} />
+            <MaterialIcons name={isDark ? 'light-mode' : 'dark-mode'} size={23} color={colors.text} style={{ transform: [{ translateX: 4 }] }} />
           </TouchableOpacity>
           <TouchableOpacity onPress={() => router.push('/notifications')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={hasUnreadNotifs ? 'Notifications, unread updates' : 'Notifications'} className="w-12 h-12 items-center justify-center">
             <MaterialIcons name="notifications-none" size={23} color={colors.text} />
