@@ -395,7 +395,6 @@ export default function ApplicationsScreen() {
           <View className="flex-1"><Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }} numberOfLines={1}>Applications</Text></View>
           <StudentHeaderActions />
         </View>
-        <Text className="text-xs leading-5 mt-0.5 px-6" style={{ color: colors.textSecondary }}>Keep track of your next opportunity</Text>
         <Text className="text-xs font-medium mt-4 mb-2 px-6" style={{ color: colors.textSecondary }}>Filter by status</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-6 gap-2 pb-1" keyboardShouldPersistTaps="handled">
           {tabs.map((tab) => {
