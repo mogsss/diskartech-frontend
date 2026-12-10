@@ -27,12 +27,14 @@ export default function DaraChathead({ visible, onOpen }: { visible: boolean; on
   const clearIdle = useCallback(() => { clearTimeout(idleTimer.current); idleTimer.current = undefined; }, []);
   const wake = useCallback(() => {
     clearIdle(); opacity.stopAnimation();
-    Animated.timing(opacity, { toValue: 1, duration: 120, useNativeDriver: true, isInteraction: false }).start();
+    // Position is JS-driven by PanResponder. Keep this entire style graph JS-driven:
+    // native opacity would also promote position, making the docking spring throw.
+    Animated.timing(opacity, { toValue: 1, duration: 120, useNativeDriver: false, isInteraction: false }).start();
   }, [clearIdle, opacity]);
   const rest = useCallback(() => {
     clearIdle();
     idleTimer.current = setTimeout(() => {
-      if (!dragging.current) Animated.timing(opacity, { toValue: DARA_IDLE_OPACITY, duration: 300, useNativeDriver: true, isInteraction: false }).start();
+      if (!dragging.current) Animated.timing(opacity, { toValue: DARA_IDLE_OPACITY, duration: 300, useNativeDriver: false, isInteraction: false }).start();
     }, DARA_IDLE_MS);
   }, [clearIdle, opacity]);
 

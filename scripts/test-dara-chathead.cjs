@@ -64,6 +64,13 @@ function bubbleFixture() {
     stopAnimation(callback) { callback?.(this.value); }
   }
   class ValueXY extends Value { getTranslateTransform() { return [{ translateX: this.value.x }, { translateY: this.value.y }]; } }
+  const animate = (value, config) => ({ start() {
+    // RN promotes the entire AnimatedStyle graph when opacity uses the native driver.
+    // A later JS-driven spring on a promoted position node throws on the device.
+    if (config.useNativeDriver) values.forEach(node => { node.native = true; });
+    else if (value.native) throw new Error('Attempting to run JS driven animation on animated node moved to native');
+    value.setValue(config.toValue);
+  } });
   const Component = load('components/common/DaraChathead.tsx', {
     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@expo/vector-icons': { MaterialIcons: 'Icon' }, '@/utils/daraChathead': geometry,
@@ -71,8 +78,7 @@ function bubbleFixture() {
     'react-native-safe-area-context': { useSafeAreaInsets: () => insets },
     'react-native': {
       Animated: { View: 'AnimatedView', Value, ValueXY,
-        timing: (value, config) => ({ start() { value.setValue(config.toValue); } }),
-        spring: (value, config) => ({ start() { value.setValue(config.toValue); } }) },
+        timing: animate, spring: animate },
       AppState: { currentState: 'active', addEventListener: (_name, callback) => { lifecycle.change = callback; return { remove() { delete lifecycle.change; } }; } },
       Keyboard: { isVisible: () => false, addListener: (name, callback) => { keyboard[name] = callback; return { remove() { delete keyboard[name]; } }; } },
       PanResponder: { create: options => { pan = options; return { panHandlers: {} }; } },
@@ -150,6 +156,18 @@ test('keyboard, hidden state, and background hide the bubble and clean up idle t
   f.state('background'); assert.equal(f.shown, false); assert.equal(f.timerCount, 0);
   f.state('active'); assert.equal(f.shown, true); assert.equal(f.opacity, 1);
   f.setVisible(false); assert.equal(f.shown, false); assert.equal(f.timerCount, 0); f.unmount();
+});
+
+test('fading followed by repeated drag releases and cancellation never mixes native and JS drivers', () => {
+  const f = bubbleFixture();
+  for (const dx of [-250, 300, -350, 200]) {
+    f.idle(); assert.equal(f.opacity, 0.4); f.press().onPressIn();
+    f.pan.onPanResponderGrant(); f.pan.onPanResponderMove({}, { dx, dy: -15 });
+    assert.doesNotThrow(() => f.pan.onPanResponderRelease());
+  }
+  f.pan.onPanResponderGrant(); f.pan.onPanResponderMove({}, { dx: -100, dy: 50 });
+  assert.doesNotThrow(() => f.pan.onPanResponderTerminate());
+  assert.equal(f.opened, 0); f.unmount();
 });
 
 test('position stays on its selected edge across resizing and stays above navigation', () => {

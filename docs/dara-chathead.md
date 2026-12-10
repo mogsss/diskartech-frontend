@@ -21,3 +21,10 @@ Validation: gesture/idle/lifecycle tests, route and session isolation tests, exi
 startup-consent/report checks, TypeScript, targeted ESLint, and Android export. Phone
 testing should cover drag versus tap, side docking, idle fade, keyboard dismissal, tab
 navigation, and opening DARA from both its bubble and the existing support buttons.
+
+The position and opacity animations intentionally use the JS driver together. A native
+opacity animation on the same Animated.View promotes its style graph, including the
+position nodes. A subsequent JS docking spring then throws in React Native. The gesture
+regression fixture models this promotion so fade, repeated drag/release, and cancellation
+checks catch this failure before publication. An Android device check is still required
+to confirm behavior on the user's installed app.
