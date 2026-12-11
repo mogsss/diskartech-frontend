@@ -71,9 +71,35 @@ export default function JobPostingScreen() {
             <Text className="text-xs" style={{ color: colors.textSecondary }}>Fields marked * are required</Text>
           </View>
 
-          {!isEditing && !isHousehold && jobQuota && <View className="rounded-2xl border p-4 mb-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            <Text className="text-sm font-semibold" style={{ color: colors.text }}>{jobQuotaUsage(jobQuota)}</Text>
-            <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{jobQuotaAvailability(jobQuota)}</Text>
+          {!isEditing && !isHousehold && jobQuota && <View
+            accessibilityLabel={`${jobQuotaUsage(jobQuota)}. ${jobQuotaAvailability(jobQuota)}`}
+            className="rounded-2xl border p-4 mb-5"
+            style={{ backgroundColor: colors.surface, borderColor: colors.border }}
+          >
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-2">
+                <View className="h-9 w-9 rounded-xl items-center justify-center" style={{ backgroundColor: isDark ? `${accentColor}22` : '#FEF2F2' }}>
+                  <MaterialIcons name="work-outline" size={19} color={accentColor} />
+                </View>
+                <Text className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>Posting capacity</Text>
+              </View>
+              <View className="rounded-full px-2.5 py-1" style={{ backgroundColor: isDark ? `${accentColor}22` : '#FEF2F2' }}>
+                <Text className="text-xs font-semibold" style={{ color: accentColor }}>{jobQuota.plan === 'premium' ? 'PREMIUM' : 'BASIC PLAN'}</Text>
+              </View>
+            </View>
+
+            <View className="flex-row items-baseline mt-4">
+              <Text className="text-2xl font-bold" style={{ color: colors.text }}>{jobQuota.active_job_count}</Text>
+              <Text className="text-sm ml-2" style={{ color: colors.textSecondary }}>active {jobQuota.active_job_count === 1 ? 'job post' : 'job posts'}</Text>
+              {jobQuota.active_job_limit !== null && <Text className="text-sm ml-1" style={{ color: colors.textSecondary }}>of {jobQuota.active_job_limit}</Text>}
+              {jobQuota.active_job_limit === null && <Text className="text-sm font-semibold ml-2" style={{ color: accentColor }}>· Unlimited</Text>}
+            </View>
+
+            {jobQuota.active_job_limit !== null && <View className="h-1.5 rounded-full overflow-hidden mt-3" style={{ backgroundColor: colors.border }}>
+              <View className="h-full rounded-full" style={{ width: `${Math.min(100, (jobQuota.active_job_count / jobQuota.active_job_limit) * 100)}%`, backgroundColor: accentColor }} />
+            </View>}
+
+            <Text className="text-xs leading-5 mt-2" style={{ color: colors.textSecondary }}>{jobQuotaAvailability(jobQuota)}</Text>
           </View>}
 
           <JobDetailsFields
