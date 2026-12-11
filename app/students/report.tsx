@@ -1,6 +1,7 @@
 import api from '@/api/axios';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
+import { useToast } from '@/hooks/useToast';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { buildReportPayload, REPORT_REASONS, ReportReason } from '@/utils/reportForm';
 import { sanitizePlainText } from '@/utils/plainTextInput';
@@ -11,6 +12,7 @@ import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Platfor
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function StudentReportScreen() {
+  const { showToast } = useToast();
   const { colors, isDark } = useDarkMode();
   const insets = useSafeAreaInsets();
   const routeParams = useLocalSearchParams<{ targetName?: string; targetType?: string; jobId?: string; reportedUserId?: string }>();
@@ -34,9 +36,7 @@ export default function StudentReportScreen() {
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [keyboardOverlap, setKeyboardOverlap] = useState(0);
-  const [notice, setNotice] = useState<{
-    title: string; message: string; success: boolean;
-  } | null>(null);
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const accent = isDark ? colors.accent : colors.primary;
   const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
   const generalReport = params.targetType === 'user' && !params.jobId && !params.reportedUserId;
@@ -99,8 +99,8 @@ export default function StudentReportScreen() {
     return () => subscription.remove();
   }, []));
 
-  const goBack = () => {
-    if (busy.current) return;
+  const goBack = (force = false) => {
+    if (busy.current && !force) return;
     Keyboard.dismiss();
     if (router.canGoBack()) router.back();
     else router.replace('/help-center');
@@ -116,7 +116,7 @@ export default function StudentReportScreen() {
         jobId: params.jobId, reportedUserId: params.reportedUserId, targetType: params.targetType,
       });
     } catch (error) {
-      setNotice({ title: 'Check your report', message: error instanceof Error ? error.message : 'Please check the report details.', success: false });
+      setNotice({ title: 'Check your report', message: error instanceof Error ? error.message : 'Please check the report details.' });
       return;
     }
     busy.current = true;
@@ -126,16 +126,18 @@ export default function StudentReportScreen() {
       const response = await api.post('/reports', payload);
       if (response.data?.status === 'already_reported') {
         setSubmitted(true);
-        setNotice({ title: 'Report already submitted', message: response.data.message || 'Your existing report is being reviewed.', success: true });
+        showToast({ type: 'info', title: 'Report already submitted', message: response.data.message || 'Your existing report is being reviewed.' });
+        goBack(true);
       } else if (response.data?.status === 'success') {
         setSubmitted(true);
-        setNotice({ title: 'Report received', message: 'Your report has been submitted to the admin team. You can track its status in the Help Center.', success: true });
+        showToast({ type: 'success', title: 'Report received', message: 'Your report was sent to the admin team.' });
+        goBack(true);
       } else {
         throw new Error(response.data?.message || 'Unable to submit your report. Please try again.');
       }
     } catch (error: any) {
       const validation = Object.values(error.response?.data?.errors || {}).flat().find((value) => typeof value === 'string');
-      setNotice({ title: 'Submission failed', message: String(validation || error.response?.data?.message || error.message || 'Please check your connection and try again.'), success: false });
+      setNotice({ title: 'Submission failed', message: String(validation || error.response?.data?.message || error.message || 'Please check your connection and try again.') });
     } finally {
       busy.current = false;
       setSubmitting(false);
@@ -147,7 +149,7 @@ export default function StudentReportScreen() {
       <Stack.Screen options={{ gestureEnabled: !submitting }} />
       <SafeStatusBar backgroundColor={colors.background} withSpacer={false} />
       <View className="w-full max-w-2xl self-center px-5 pb-3 flex-row items-center gap-3" style={{ paddingTop: insets.top + 8 }}>
-        <TouchableOpacity onPress={goBack} disabled={submitting} accessibilityRole="button" accessibilityLabel="Go back" activeOpacity={0.75} className="w-12 h-12 items-center justify-center" style={{ opacity: submitting ? 0.5 : 1 }}>
+        <TouchableOpacity onPress={() => goBack()} disabled={submitting} accessibilityRole="button" accessibilityLabel="Go back" activeOpacity={0.75} className="w-12 h-12 items-center justify-center" style={{ opacity: submitting ? 0.5 : 1 }}>
           <MaterialIcons name="arrow-back" size={23} color={colors.text} />
         </TouchableOpacity>
         <Text className="flex-1 text-xl font-bold" style={{ color: colors.text }}>{title}</Text>
@@ -201,15 +203,15 @@ export default function StudentReportScreen() {
             <View className="flex-row items-start gap-2 mt-4"><MaterialIcons name="lock-outline" size={17} color={colors.textSecondary} /><Text className="flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>Your report will be reviewed confidentially by DiskarTech administrators.</Text></View>
           </View>
           <View className="flex-row gap-3 mt-5">
-            <TouchableOpacity onPress={goBack} disabled={submitting} activeOpacity={0.75} accessibilityRole="button" className="flex-1 min-h-14 items-center justify-center rounded-2xl border px-3" style={{ backgroundColor: colors.surface, borderColor: colors.border, opacity: submitting ? 0.5 : 1 }}><Text className="text-sm font-semibold" style={{ color: colors.text }}>Cancel</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => goBack()} disabled={submitting} activeOpacity={0.75} accessibilityRole="button" className="flex-1 min-h-14 items-center justify-center rounded-2xl border px-3" style={{ backgroundColor: colors.surface, borderColor: colors.border, opacity: submitting ? 0.5 : 1 }}><Text className="text-sm font-semibold" style={{ color: colors.text }}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity onPress={handleSubmit} disabled={submitting || submitted} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Submit report" accessibilityState={{ disabled: submitting || submitted, busy: submitting }} className="flex-[2] min-h-14 flex-row items-center justify-center gap-2 rounded-2xl px-3" style={{ backgroundColor: colors.primary, opacity: submitted ? 0.5 : 1 }}>
               {submitting && <ActivityIndicator size="small" color="#FFFFFF" />}<Text className="text-sm font-semibold text-white">{submitting ? 'Submitting...' : 'Submit report'}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
       </View>
-      <NotificationModal visible={!!notice} title={notice?.title || ''} message={notice?.message || ''} iconName={notice?.success ? 'check-circle-outline' : 'error-outline'} iconColor={notice?.success ? '#15803D' : '#DC2626'} iconBgColor={notice?.success ? 'bg-emerald-50' : 'bg-red-50'} primaryButtonText={notice?.success ? 'Done' : 'OK'}
-        onPrimaryPress={() => { const shouldReturn = notice?.success; setNotice(null); if (shouldReturn) goBack(); }} />
+      <NotificationModal visible={!!notice} title={notice?.title || ''} message={notice?.message || ''} iconName="error-outline" iconColor="#DC2626" iconBgColor="bg-red-50" primaryButtonText="OK"
+        onPrimaryPress={() => setNotice(null)} />
     </KeyboardAvoidingView>
   );
 }
