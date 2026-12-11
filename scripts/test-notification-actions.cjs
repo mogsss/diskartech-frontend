@@ -254,6 +254,7 @@ function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(r
     '@/utils/notificationPreferences': storage,
     '@/utils/notificationActions': cloud.actions,
     '@/utils/notificationFeed': load('utils/notificationFeed.ts'),
+    '@/utils/applicationRefresh': { startApplicationRefresh: () => () => {} },
     '@/utils/notifications': { APP_NOTIFICATIONS_COLLECTION: 'app_notifications', CHATS_COLLECTION: 'chats' },
     '@/utils/firebase': { db: {} },
     '@/utils/chat': { CHATS_COLLECTION: 'chats', getOtherParticipant: () => ({ name: 'Employer' }), isChatUnreadForUser: () => true, normalizeChatFields: raw => raw, markChatAsRead: async (...args) => chatReads.push(args) },

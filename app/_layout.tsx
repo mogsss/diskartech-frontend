@@ -1,20 +1,13 @@
-import { reconcileRealtimeSession } from '@/utils/applicationRealtime';
+import AppNotificationListeners from '@/components/common/AppNotificationListeners';
 import '../global.css';
 import { ToastProvider } from '@/hooks/useToast';
 
 import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
 
 import { Colors } from '@/constants/colors';
-import StartupConsentGate, { useStartupConsent } from '@/components/common/StartupConsentGate';
+import StartupConsentGate from '@/components/common/StartupConsentGate';
 import OfflineBanner from '@/components/common/OfflineBanner';
 import DaraSupportProvider from '@/components/common/DaraSupportProvider';
-import { getLoggedInUserId } from '@/utils/chat';
-import {
-  registerAndSyncPushToken,
-  registerForPushNotificationsAsync,
-  subscribeToAppNotifications,
-  subscribeToIncomingChatNotifications,
-} from '@/utils/notifications';
 import {
   useFonts,
   Poppins_300Light,
@@ -25,8 +18,7 @@ import {
   Poppins_800ExtraBold,
   Poppins_900Black,
 } from '@expo-google-fonts/poppins';
-import * as Notifications from 'expo-notifications';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 import React, { useEffect } from 'react';
@@ -103,80 +95,6 @@ export default function RootLayout() {
       <RootLayoutNav />
     </DarkModeProvider>
   );
-}
-
-function AppNotificationListeners() {
-  const accepted = useStartupConsent();
-
-  useEffect(() => {
-    if (!accepted) return;
-    // Ask for OS notification permission only after the startup agreement.
-    registerForPushNotificationsAsync();
-
-    // 2. Kapag pinindot ng user ang pop-up notification banner, didiretso sa kaukulang screen
-    const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data as Record<string, any> | undefined;
-      const chatId = data?.chatId ? String(data.chatId) : '';
-      if (chatId) {
-        router.push({ pathname: '/chat', params: { id: chatId } });
-      } else if (data?.url) {
-        router.push(data.url as any);
-      }
-    });
-
-    // 3. Makinig sa mga bagong mensahe at application updates sa Firestore
-    let activeUserId: string | null = null;
-    let unsubscribeChats: (() => void) | null = null;
-    let unsubscribeApps: (() => void) | null = null;
-    let isCancelled = false;
-
-    const syncUserAndListeners = async () => {
-      if (isCancelled) return;
-      const uid = await getLoggedInUserId();
-      await reconcileRealtimeSession();
-
-      // Kapag nag-logout o walang naka-login
-      if (!uid || uid === 'unknown') {
-        if (activeUserId !== null) {
-          activeUserId = null;
-          if (unsubscribeChats) { unsubscribeChats(); unsubscribeChats = null; }
-          if (unsubscribeApps) { unsubscribeApps(); unsubscribeApps = null; }
-        }
-        return;
-      }
-
-      // Kapag may bagong nag-login o lumipat ng account
-      if (uid !== activeUserId) {
-        activeUserId = uid;
-
-        if (unsubscribeChats) { unsubscribeChats(); unsubscribeChats = null; }
-        if (unsubscribeApps) { unsubscribeApps(); unsubscribeApps = null; }
-
-        await registerAndSyncPushToken(uid);
-        if (!isCancelled) {
-          unsubscribeChats = subscribeToIncomingChatNotifications(uid);
-          unsubscribeApps = subscribeToAppNotifications(uid);
-        }
-      }
-    };
-
-    syncUserAndListeners();
-    const interval = setInterval(syncUserAndListeners, 2000);
-
-    return () => {
-      isCancelled = true;
-      responseSub.remove();
-      clearInterval(interval);
-      if (unsubscribeChats) {
-        unsubscribeChats();
-      }
-      if (unsubscribeApps) {
-        unsubscribeApps();
-      }
-    };
-  }, [accepted]);
-
-  return null;
 }
 
 function RootLayoutNav() {

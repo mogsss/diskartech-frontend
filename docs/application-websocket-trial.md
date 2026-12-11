@@ -1,3 +1,44 @@
+# Event-driven updates without data polling
+
+The app refreshes API-backed screens on resource events, initial/focused entry,
+WebSocket subscription/reconnect, foreground, or manual refresh. The shared
+`startApplicationRefresh` helper no longer installs safety, fallback, or legacy
+intervals, including when the feature is disabled. The old interval options were
+removed from call sites. Local clocks/countdowns are retained; they do not fetch data.
+
+Notification session synchronization now follows navigation and foreground instead
+of checking AsyncStorage every two seconds. Chat and notification Firestore snapshot
+listeners remain in place. Notification API summaries refresh independently of those
+listeners, avoiding duplicate subscriptions on resource events.
+
+The server also invalidates participant profiles and application details on review
+changes, emits saved-job changes, and reconciles bulk account-deletion changes after
+commit. Hirer profile edits invalidate public job labels and map pins after commit.
+
+Admin list/dashboard pages listen for jobs, users, verification, applications, reviews,
+and reports on the existing private admin channel. An event reloads the current URL
+and filters with scroll restoration. The initial subscription never reloads the page,
+preventing a reconnect loop. Typed forms, focused inputs, open dialogs and submissions
+are protected: pending updates show a Refresh action instead. Announcement history,
+report notifications and Firebase message listeners keep their existing live behavior.
+
+There is no timed API fallback during a socket outage. Last loaded data remains visible;
+reconnect/foreground/manual refresh reconciles it. A failed broadcast with an otherwise
+healthy socket is recovered on the next relevant event or explicit refresh. Reverb and
+`APPLICATION_REALTIME_ENABLED=true` must be deployed for live event delivery.
+
+Validation: frontend event/session/interview/notification/job/profile regressions,
+TypeScript and lint; backend events/rollback/authorization/deletion/location/interview/
+announcement regressions; admin reconnect and form-protection tests; real API/Reverb
+integration including 25 concurrent clients, reconnect and transport failure.
+
+Rollback: frontend parent `4e326a9`, backend parent `2814346`; revert this conversion's
+commits together if the previous fallback behavior is needed. No database migration or
+new native dependency is introduced.
+
+<details>
+<summary>Previous trial notes (superseded by the behavior above)</summary>
+
 # Application and hiring WebSocket trial
 
 Scope: student applications, student application details, accepted-job screen, hirer
@@ -89,3 +130,5 @@ No production credentials or data were used, and the test runner closes its serv
 
 Real-phone UI testing and a production-scale capacity test remain pending. After release,
 verify Expo runtime compatibility and backend reachability before testing the updated screens.
+
+</details>

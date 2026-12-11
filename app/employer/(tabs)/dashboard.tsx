@@ -154,7 +154,7 @@ export default function SharedDashboardScreen() {
 
   useFocusEffect(useCallback(() => {
     fetchDashboardData();
-    return startApplicationRefresh(() => fetchDashboardData(true), { topics: ['applications', 'jobs', 'profile'], legacyIntervalMs: 3000 });
+    return startApplicationRefresh(() => fetchDashboardData(true), { topics: ['applications', 'jobs', 'profile'] });
   }, [fetchDashboardData]));
 
   const onRefresh = () => { setRefreshing(true); fetchDashboardData(); };

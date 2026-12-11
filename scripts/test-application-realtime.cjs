@@ -34,25 +34,25 @@ function refreshFixture(enabled = true, options = {}) {
 
 test('events filter to the current application and reconnect reconciles missed changes', async () => {
   const f = refreshFixture(true, { applicationId: '42' });
-  assert.equal([...f.timers.values()][0].delay, 15000);
+  assert.equal(f.timers.size, 0);
   f.connection(true); await tick();
   assert.equal(f.refreshes, 1);
-  assert.equal([...f.timers.values()][0].delay, 60000);
+  assert.equal(f.timers.size, 0);
   f.change({ application_id: 99, job_id: 1 }); await tick(); assert.equal(f.refreshes, 1);
   f.change({ application_id: 42, job_id: 1 }); await tick(); assert.equal(f.refreshes, 2);
-  f.connection(false); assert.equal([...f.timers.values()][0].delay, 15000);
+  f.connection(false); assert.equal(f.timers.size, 0);
   f.connection(true); await tick(); assert.equal(f.refreshes, 3);
   f.stop(); assert.equal(f.timers.size, 0); assert.equal(f.closes, 1);
   f.change({ application_id: 42, job_id: 1 }); await tick(); assert.equal(f.refreshes, 3);
 });
 
-test('disabled trial preserves legacy polling; backgrounding disconnects and resume refreshes', async () => {
-  const legacy = refreshFixture(false, { legacyIntervalMs: 3000 });
-  assert.equal([...legacy.timers.values()][0].delay, 3000); legacy.stop();
+test('disabled realtime never polls; backgrounding disconnects and resume refreshes', async () => {
+  const legacy = refreshFixture(false);
+  assert.equal(legacy.timers.size, 0); legacy.stop();
   const f = refreshFixture();
   f.lifecycle('background'); assert.equal(f.timers.size, 0); assert.equal(f.closes, 1);
   f.change({ application_id: 42, job_id: 1 }); await tick(); assert.equal(f.refreshes, 0);
-  f.lifecycle('active'); await tick(); assert.equal(f.refreshes, 1); assert.equal(f.timers.size, 1);
+  f.lifecycle('active'); await tick(); assert.equal(f.refreshes, 1); assert.equal(f.timers.size, 0);
   f.stop();
 });
 
@@ -159,11 +159,11 @@ test('job feed and profile events reach resource subscribers; old sessions are d
   f.stop(); stop();
 });
 
-test('topic-specific screens ignore unrelated events and critical calls keep their fallback interval', async () => {
-  const f = refreshFixture(true, { topics: ['profile'], safetyIntervalMs: 15000, fallbackIntervalMs: 5000 });
-  assert.equal([...f.timers.values()][0].delay, 5000);
+test('topic-specific screens ignore unrelated events without scheduling data polling', async () => {
+  const f = refreshFixture(true, { topics: ['profile'] });
+  assert.equal(f.timers.size, 0);
   f.change({ topic: 'jobs' }); await tick(); assert.equal(f.refreshes, 0);
   f.change({ topic: 'profile' }); await tick(); assert.equal(f.refreshes, 1);
-  f.connection(true); await tick(); assert.equal([...f.timers.values()][0].delay, 15000);
+  f.connection(true); await tick(); assert.equal(f.timers.size, 0);
   f.stop();
 });

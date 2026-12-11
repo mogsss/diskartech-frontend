@@ -31,8 +31,9 @@ function mount(responses) {
   let onFocus;
   let cleanup;
   let onAppState;
+  let onResource;
   const hook = load('hooks/useInterviewCallAvailability.ts', {
-    '@/utils/applicationRefresh': { startApplicationRefresh(callback, options) { const id = ++nextTimer; timers.set(id, { callback, delay: options.legacyIntervalMs }); return () => timers.delete(id); } },
+    '@/utils/applicationRefresh': { startApplicationRefresh(callback) { onResource = callback; return () => { onResource = null; }; } },
     '@/api/axios': { default: { get: async () => {
       const next = responses[Math.min(requestCount++, responses.length - 1)];
       if (next instanceof Error) throw next;
@@ -57,6 +58,7 @@ function mount(responses) {
   hook.useInterviewCallAvailability('65', true);
   return {
     state, timers, count: () => requestCount,
+    resource: () => onResource?.(),
     foreground: () => onAppState?.('active'),
     reopen: () => { cleanup(); cleanup = onFocus(); },
     cleanup: () => cleanup(),
@@ -70,7 +72,7 @@ function apiError(status) {
 for (const status of [401, 403, 404, 410]) {
   test(`${status} stops requests/timers and keeps Join disabled until reopening`, async () => {
     const screen = mount([apiError(status)]);
-    const tick = [...screen.timers.values()].find((timer) => timer.delay === 5000).callback;
+    const tick = screen.resource;
     await settle();
     assert.equal(screen.count(), 1);
     assert.equal(screen.timers.size, 0);
@@ -87,13 +89,13 @@ for (const status of [401, 403, 404, 410]) {
 }
 
 for (const status of [undefined, 429, 503]) {
-  test(`${status || 'network failure'} can recover on a later poll`, async () => {
+  test(`${status || 'network failure'} can recover on a resource event without data polling`, async () => {
     const available = { active: true, starts_at: '2026-10-11T17:30:00+08:00', ended_at: null, server_now: '2026-10-11T09:30:00Z', can_join: true };
     const screen = mount([apiError(status), available]);
     await settle();
-    assert.equal(screen.timers.size, 2);
+    assert.equal(screen.timers.size, 1);
     assert.equal(screen.state[0], null);
-    [...screen.timers.values()].find((timer) => timer.delay === 5000).callback();
+    screen.resource();
     await settle();
     assert.equal(screen.count(), 2);
     assert.equal(screen.state[0], available);

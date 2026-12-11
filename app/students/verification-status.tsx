@@ -60,7 +60,7 @@ export default function StudentVerificationStatusScreen() {
 
   useEffect(() => {
     checkVerificationDocs();
-    return startApplicationRefresh(() => checkVerificationDocs(true), { topics: ['profile'], legacyIntervalMs: 3000 });
+    return startApplicationRefresh(() => checkVerificationDocs(true), { topics: ['profile'] });
   }, [checkVerificationDocs]);
 
   const onRefresh = async () => {

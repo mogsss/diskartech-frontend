@@ -85,7 +85,7 @@ test('job IDs work with either API shape; missing IDs never create an applied en
 });
 
 function detailsFixture(history) {
-  const slots = [], posts = [], timers = new Set();
+  const slots = [], posts = [], resourceListeners = new Set();
   let cursor = 0, focus, cleanup;
   const jsx = (type, props) => ({ type, props });
   const react = {
@@ -99,10 +99,9 @@ function detailsFixture(history) {
   };
   const job = { id: 7, status: 'active', title: 'Cafe assistant', salary: 100, salary_type: 'hour', employer: { employer_name: 'Cafe' } };
   const screen = load('app/students/job-details.tsx', {
-    __clock: {
-      setInterval(callback) { timers.add(callback); return callback; },
-      clearInterval(callback) { timers.delete(callback); },
-    },
+    '@/utils/applicationRefresh': { startApplicationRefresh(callback) {
+      resourceListeners.add(callback); return () => resourceListeners.delete(callback);
+    } },
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     '@expo/vector-icons': { MaterialIcons: 'Icon' },
     'expo-router': { router: { push() {} }, useLocalSearchParams: () => ({ id: '7' }), useFocusEffect(callback) { focus = callback; } },
@@ -136,7 +135,7 @@ function detailsFixture(history) {
     '@/utils/jobRate': { getSalaryLabel: () => 'Hourly rate', getSalaryUnit: () => 'per hour' },
     '@/components/student/application-details/ApplicationSection': 'Section',
     '@/components/schedule/WeeklyScheduleSummary': 'Schedule', '@/components/schedule/ScheduleMatchNotice': 'Match',
-  }, "const { setInterval, clearInterval } = require('__clock');\n").default;
+  }).default;
   const app = {
     posts, history,
     render() { cursor = 0; return screen(); },
@@ -152,7 +151,7 @@ function detailsFixture(history) {
       return found;
     },
     async start() { app.render(); cleanup = focus(); await tick(); app.render(); },
-    async poll() { for (const callback of timers) callback(); await tick(); app.render(); },
+    async resourceChanged() { for (const callback of resourceListeners) callback(); await tick(); app.render(); },
     stop() { cleanup?.(); },
   };
   return app;
@@ -166,7 +165,7 @@ test('Job details restores Apply now after cancellation without deleting history
     assert.ok(app.find('Application submitted'));
     assert.equal(app.find('Apply now'), undefined);
     history[0].status = 'cancelled';
-    await app.poll();
+    await app.resourceChanged();
     assert.ok(app.find('Apply now'));
     assert.equal(app.find('Application submitted'), undefined);
     assert.equal(history.length, 1);
@@ -176,7 +175,7 @@ test('Job details restores Apply now after cancellation without deleting history
     assert.equal(history[0].status, 'cancelled');
     assert.equal(history[1].status, 'pending');
     assert.ok(app.find('Application submitted'));
-    await app.poll();
+    await app.resourceChanged();
     assert.equal(app.find('Apply now'), undefined);
   } finally { app.stop(); }
 });

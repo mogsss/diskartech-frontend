@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import HomeJobCard from '@/components/student/HomeJobCard';
 import StudentTabBarSpacer from '@/components/student/StudentTabBarSpacer';
 import SearchBar from '@/components/ui/SearchBar';
@@ -145,7 +146,8 @@ export default function SearchScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchJobsData();
+      void fetchJobsData();
+      return startApplicationRefresh(fetchJobsData, { topics: ['jobs', 'applications', 'profile'] });
     }, [fetchJobsData])
   );
 

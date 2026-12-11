@@ -151,7 +151,7 @@ export default function EmployerJobsScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchEmployerJobs();
-      return startApplicationRefresh(() => fetchEmployerJobs(), { topics: ['jobs', 'profile'], legacyIntervalMs: 3500 });
+      return startApplicationRefresh(() => fetchEmployerJobs(), { topics: ['jobs', 'profile'] });
     }, [fetchEmployerJobs])
   );
 

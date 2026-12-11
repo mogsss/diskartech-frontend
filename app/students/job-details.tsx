@@ -153,7 +153,7 @@ export default function JobDetailsScreen() {
 
       const stopRefresh = startApplicationRefresh(() => {
         if (isMounted) return fetchJobDetails(true);
-      }, { topics: ['jobs', 'applications', 'profile'], legacyIntervalMs: 15000 });
+      }, { topics: ['jobs', 'applications', 'profile'] });
 
       return () => {
         isMounted = false;

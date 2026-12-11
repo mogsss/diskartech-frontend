@@ -277,7 +277,7 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       loadAllData(true);
-      return startApplicationRefresh(() => loadAllData(false), { topics: ['jobs', 'applications', 'profile'], legacyIntervalMs: 15000 });
+      return startApplicationRefresh(() => loadAllData(false), { topics: ['jobs', 'applications', 'profile'] });
     }, [])
   );
 

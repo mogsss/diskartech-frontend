@@ -268,7 +268,7 @@ export default function EmployerProfileScreen() {
 
       const stopRefresh = startApplicationRefresh(() => {
         if (isMounted) return fetchEmployerProfile();
-      }, { topics: ['profile'], legacyIntervalMs: 3000 });
+      }, { topics: ['profile'] });
 
       return () => {
         isMounted = false;

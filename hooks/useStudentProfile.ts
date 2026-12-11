@@ -195,7 +195,7 @@ export function useStudentProfile() {
     profileActive.current = true;
     void fetchStudentProfile();
 
-    const stopRefresh = startApplicationRefresh(() => fetchStudentProfile(), { topics: ['profile'], legacyIntervalMs: 3000 });
+    const stopRefresh = startApplicationRefresh(() => fetchStudentProfile(), { topics: ['profile'] });
 
     return () => {
       profileActive.current = false;

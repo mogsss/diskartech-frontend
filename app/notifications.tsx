@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import NotificationCard from '@/components/ui/NotificationCard';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
@@ -144,8 +145,8 @@ export default function NotificationsScreen() {
     let unsubscribeChats = () => { };
     let unsubscribeAppNotifs = () => { };
 
-    const loadData = async () => {
-      setLoading(true);
+    const loadData = async (initial = false) => {
+      if (initial) setLoading(true);
       try {
         // 1. Fetch Backend API Notifications base sa user role
         if (userRole === 'student') {
@@ -360,6 +361,13 @@ export default function NotificationsScreen() {
           }
         }
 
+      } catch (error) {
+        console.error('Error loading notification summaries:', error);
+        if (isMounted) setLoading(false);
+      }
+    };
+    const listenToNotifications = () => {
+      try {
         // 2. Real-time Listener para sa Firestore app_notifications
         try {
           const notifsRef = collection(db, APP_NOTIFICATIONS_COLLECTION);
@@ -527,10 +535,13 @@ export default function NotificationsScreen() {
       }
     };
 
-    loadData();
+    void loadData(true);
+    listenToNotifications();
+    const stopRefresh = startApplicationRefresh(() => loadData(), { topics: ['applications', 'profile'] });
 
     return () => {
       isMounted = false;
+      stopRefresh();
       unsubscribeChats();
       unsubscribeAppNotifs();
     };

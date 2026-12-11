@@ -45,13 +45,13 @@ export function useInterviewCallAvailability(applicationId: string | number | un
         }
       } finally { busy = false; }
     };
-    stopRefresh = startApplicationRefresh(refresh, { applicationId: String(applicationId), topics: ['applications'], legacyIntervalMs: 5000, safetyIntervalMs: 15000, fallbackIntervalMs: 5000 });
+    stopRefresh = startApplicationRefresh(refresh, { applicationId: String(applicationId), topics: ['applications'] });
     const clock = setInterval(() => setNow(Date.now() + serverOffset), 1000);
     void refresh();
     const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void refresh(); });
     return () => { controller.abort(); stopRefresh(); clearInterval(clock); subscription.remove(); };
   }, [applicationId, enabled, scheduleKey]));
-  // Rescheduling immediately invalidates an old unlocked result, even before the next poll.
+  // Rescheduling immediately invalidates an old unlocked result, before a refresh completes.
   const currentCall = checkedScheduleKey === scheduleKey ? call : null;
   return {
     canEdit: !failure && canEditInterview(currentCall, now),
