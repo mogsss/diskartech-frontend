@@ -19,7 +19,7 @@ const proxyPort = Number(process.env.TRIAL_PROXY_PORT || 18094);
 const origin = `http://127.0.0.1:${proxyPort}`;
 const env = { ...process.env, APP_ENV: 'testing', APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
   APP_DEBUG: 'false', APP_URL: origin, DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '',
-  SESSION_DRIVER: 'database', SESSION_SECURE_COOKIE: 'false', SESSION_DOMAIN: '', ADMIN_DOMAIN: '', CACHE_STORE: 'array', QUEUE_CONNECTION: 'sync', BCRYPT_ROUNDS: '4',
+  SESSION_DRIVER: 'database', SESSION_SECURE_COOKIE: 'false', SESSION_DOMAIN: '', ADMIN_DOMAIN: '', CACHE_STORE: 'database', QUEUE_CONNECTION: 'sync', BCRYPT_ROUNDS: '4',
   APPLICATION_REALTIME_ENABLED: 'true', BROADCAST_CONNECTION: 'reverb',
   REVERB_APP_ID: 'local-trial', REVERB_APP_KEY: 'local-trial-key', REVERB_APP_SECRET: randomBytes(24).toString('hex'),
   REVERB_HOST: '127.0.0.1', REVERB_PORT: String(wsPort), REVERB_SCHEME: 'http', REVERB_ALLOWED_ORIGINS: 'localhost,127.0.0.1' };
@@ -166,6 +166,8 @@ ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
       const done = message(socket, 'pusher_internal:subscription_succeeded');
       socket.send(JSON.stringify({ event: 'pusher:subscribe', data: { channel: 'private-job-feed', auth: signed.auth } })); await done;
     }
+    const versionsBefore = await (await request(tokens, 2, '/realtime/versions', undefined, 'GET')).json();
+    assert.equal(versionsBefore.enabled, true);
     for (const action of ['profile', 'job']) {
       const mutation = spawnSync('php', ['scripts/realtime-mutate.php', action], { cwd: backend, env, encoding: 'utf8', windowsHide: true });
       assert.equal(mutation.status, 0, 'model update fixture: ' + mutation.stderr);
@@ -175,6 +177,17 @@ ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
     assert.equal(unrelated.resources.length, 0);
     assert.deepEqual(student.resources.find(e => e.topic === 'profile'), { topic: 'profile' });
     console.log('PASS: job and verification events reach the proper private channels with no private data in feed events.');
+    const versionsAfter = await (await request(tokens, 2, '/realtime/versions', undefined, 'GET')).json();
+    assert.notEqual(versionsAfter.versions.profile, versionsBefore.versions.profile);
+    assert.notEqual(versionsAfter.versions.jobs, versionsBefore.versions.jobs);
+    const unchanged = await (await request(tokens, 2, '/realtime/versions', undefined, 'GET')).json();
+    assert.deepEqual(unchanged, versionsAfter, 'checking versions never changes them');
+    const otherVersions = await (await request(tokens, 5, '/realtime/versions', undefined, 'GET')).json();
+    assert.equal(otherVersions.versions.profile, '0');
+    const adminVersions = await (await adminRequest('/admin/realtime/versions')).json();
+    assert.notEqual(adminVersions.versions.users, '0');
+    assert.notEqual(adminVersions.versions.jobs, '0');
+    console.log('PASS: real API versions persist across worker processes, remain stable without writes, and isolate private profiles.');
     const extraClients = [];
     for (let i = 0; i < 25; i++) extraClients.push(await subscribe(tokens, 2));
     const burstStart = Date.now();

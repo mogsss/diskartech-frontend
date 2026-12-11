@@ -1,7 +1,6 @@
 import api from '@/api/axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppState } from 'react-native';
-import { subscribeResourceChanges } from './applicationRealtime';
+import { startApplicationRefresh } from './applicationRefresh';
 import type { NotificationFeedItem } from './notificationFeed';
 
 type Snapshot = { items: NotificationFeedItem[]; error: boolean };
@@ -16,7 +15,6 @@ export function subscribeAnnouncements(userId: string, listener: (snapshot: Snap
     stores.set(userId, store);
     const current = store;
     let stopped = false, busy = false, pending = false;
-    let unsubscribe: (() => void) | undefined;
     const notify = () => current.listeners.forEach(callback => callback(current.snapshot));
     const refresh = async () => {
       if (stopped) return;
@@ -38,20 +36,10 @@ export function subscribeAnnouncements(userId: string, listener: (snapshot: Snap
         if (pending && !stopped) { pending = false; void refresh(); }
       }
     };
-    const connect = () => {
-      unsubscribe?.();
-      unsubscribe = subscribeResourceChanges(change => {
-        if (change.topic === 'announcements') void refresh();
-      }, ready => { if (ready) void refresh(); });
-    };
     current.refresh = () => { void refresh(); };
-    if (AppState.currentState === 'active' || AppState.currentState === null) connect();
+    const stopRefresh = startApplicationRefresh(refresh, { topics: ['announcements'] });
     void refresh();
-    const lifecycle = AppState.addEventListener('change', state => {
-      if (state === 'active') { connect(); void refresh(); }
-      else { unsubscribe?.(); unsubscribe = undefined; }
-    });
-    current.stop = () => { stopped = true; pending = false; unsubscribe?.(); lifecycle.remove(); };
+    current.stop = () => { stopped = true; pending = false; stopRefresh(); };
   }
   const current = store;
   current.listeners.add(listener); listener(current.snapshot);

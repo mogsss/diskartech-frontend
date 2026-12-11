@@ -20,8 +20,11 @@ function load(file, dependencies, globals = {}) {
 function refreshFixture(enabled = true, options = {}) {
   let id = 0, change, connection, lifecycle, refreshes = 0, closes = 0;
   const timers = new Map();
+  let versionReads = 0, versionFailure = false;
+  const versions = { jobs: '1', applications: '1', profile: '1', announcements: '1' };
   const appState = { currentState: 'active', addEventListener(_name, fn) { lifecycle = fn; return { remove() { lifecycle = null; } }; } };
   const { startApplicationRefresh } = load('utils/applicationRefresh.ts', {
+    '@/utils/resourceVersions': { readResourceVersions: async () => { versionReads++; if (versionFailure) throw Error('Offline'); return { enabled, versions: { ...versions } }; } },
     'react-native': { AppState: appState }, '@/utils/applicationRealtime': {
       applicationRealtimeEnabled: enabled,
       subscribeResourceChanges(a, b) { change = a; connection = b; return () => { closes++; }; },
@@ -29,6 +32,7 @@ function refreshFixture(enabled = true, options = {}) {
   }, { setInterval(fn, delay) { const key = ++id; timers.set(key, { fn, delay }); return key; }, clearInterval(key) { timers.delete(key); } });
   const stop = startApplicationRefresh(async () => { refreshes++; if (options.refresh) await options.refresh(); }, options);
   return { timers, stop, change: value => change(value), connection: ready => connection(ready), lifecycle: value => lifecycle(value),
+    setVersion(topic, version) { versions[topic] = version; }, failVersions(value) { versionFailure = value; }, get versionReads() { return versionReads; },
     get refreshes() { return refreshes; }, get closes() { return closes; } };
 }
 
@@ -41,7 +45,7 @@ test('events filter to the current application and reconnect reconciles missed c
   f.change({ application_id: 99, job_id: 1 }); await tick(); assert.equal(f.refreshes, 1);
   f.change({ application_id: 42, job_id: 1 }); await tick(); assert.equal(f.refreshes, 2);
   f.connection(false); assert.equal(f.timers.size, 0);
-  f.connection(true); await tick(); assert.equal(f.refreshes, 3);
+  f.setVersion('applications', '2'); f.connection(true); await tick(); assert.equal(f.refreshes, 3);
   f.stop(); assert.equal(f.timers.size, 0); assert.equal(f.closes, 1);
   f.change({ application_id: 42, job_id: 1 }); await tick(); assert.equal(f.refreshes, 3);
 });
@@ -61,7 +65,7 @@ test('event bursts coalesce while a request is in flight and never overlap', asy
   const pending = new Promise(resolve => { release = resolve; });
   const f = refreshFixture(true, { refresh: () => pending });
   for (let i = 0; i < 10; i++) f.change({ application_id: 42, job_id: 1 });
-  assert.equal(f.refreshes, 1);
+  await tick(); assert.equal(f.refreshes, 1);
   release(); await tick(); assert.equal(f.refreshes, 2);
   f.stop();
 });
@@ -166,4 +170,27 @@ test('topic-specific screens ignore unrelated events without scheduling data pol
   f.change({ topic: 'profile' }); await tick(); assert.equal(f.refreshes, 1);
   f.connection(true); await tick(); assert.equal(f.timers.size, 0);
   f.stop();
+});
+
+
+test('unchanged foreground and reconnect do not refetch data; missed changes reconcile once', async () => {
+  const f = refreshFixture(true, { topics: ['profile', 'jobs', 'applications'] });
+  f.connection(true); await tick(); assert.equal(f.refreshes, 1);
+  f.connection(false); f.connection(true); await tick(); assert.equal(f.refreshes, 1);
+  f.lifecycle('background'); f.lifecycle('active'); await tick(); f.connection(true); await tick();
+  assert.equal(f.refreshes, 1); assert.equal(f.timers.size, 0);
+  f.lifecycle('background'); f.setVersion('jobs', '2'); f.lifecycle('active'); await tick();
+  assert.equal(f.refreshes, 2); f.connection(true); await tick(); assert.equal(f.refreshes, 2);
+  f.stop();
+});
+
+test('a known live change still refreshes when the version cache check is unavailable', async () => {
+  const f = refreshFixture(); f.connection(true); await tick(); f.failVersions(true);
+  f.change({ topic: 'jobs' }); await tick(); assert.equal(f.refreshes, 2); f.stop();
+});
+
+test('unrelated version changes do not refresh a profile-only screen', async () => {
+  const f = refreshFixture(true, { topics: ['profile'] }); f.connection(true); await tick();
+  f.setVersion('jobs', '2'); f.connection(true); await tick(); assert.equal(f.refreshes, 1);
+  f.setVersion('profile', '2'); f.connection(true); await tick(); assert.equal(f.refreshes, 2); f.stop();
 });

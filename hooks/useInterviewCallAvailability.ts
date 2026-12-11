@@ -48,8 +48,7 @@ export function useInterviewCallAvailability(applicationId: string | number | un
     stopRefresh = startApplicationRefresh(refresh, { applicationId: String(applicationId), topics: ['applications'] });
     const clock = setInterval(() => setNow(Date.now() + serverOffset), 1000);
     void refresh();
-    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void refresh(); });
-    return () => { controller.abort(); stopRefresh(); clearInterval(clock); subscription.remove(); };
+    return () => { controller.abort(); stopRefresh(); clearInterval(clock); };
   }, [applicationId, enabled, scheduleKey]));
   // Rescheduling immediately invalidates an old unlocked result, before a refresh completes.
   const currentCall = checkedScheduleKey === scheduleKey ? call : null;

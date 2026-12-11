@@ -1,5 +1,30 @@
 # Event-driven updates without data polling
 
+## Conditional reconnect and foreground refresh
+
+Opening a screen still loads its data normally. Live resource events refresh the
+relevant records immediately. Returning to an open app screen or reconnecting now
+checks opaque change versions first; unchanged topics do not refetch the full data.
+The shared handler covers student, employer and household screens, announcement feeds
+and interview availability. In-flight version checks are shared and old-session
+responses are discarded. There is no recurring interval for these checks.
+
+Admin pages also check versions on initial subscription, reconnect and tab return
+instead of reloading unconditionally. Real topic changes still refresh the page;
+form edits and open dialogs continue to defer reload with the existing Refresh action.
+The baseline is captured before the controller reads records, covering changes during
+page rendering. The live-page script URL is versioned so existing browsers get the fix.
+
+Versions are stored in the existing Laravel cache, not used as copies of job/profile
+data. Mobile versions are scoped to the signed-in user's private topics, with the
+student job feed and announcements shared only as opaque invalidation markers.
+Versions are recorded before broadcasting; reconnect can recover failed delivery.
+If the version endpoint is unsupported/disabled during rollout, the app retains a
+bounded one-time reconciliation. A failed admin check never forces a page reload.
+No migration or native build change is needed. Prior rollback points: frontend
+`a6c9ab3`, backend `ce06603`.
+
+
 The app refreshes API-backed screens on resource events, initial/focused entry,
 WebSocket subscription/reconnect, foreground, or manual refresh. The shared
 `startApplicationRefresh` helper no longer installs safety, fallback, or legacy

@@ -101,8 +101,7 @@ export default function OnlineInterviewCallScreen() {
       finally { busy = false; }
     };
     stopRefresh = startApplicationRefresh(check, { applicationId: String(applicationId), topics: ['applications'] });
-    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void check(); });
-    return () => { controller.abort(); stopRefresh(); subscription.remove(); };
+    return () => { controller.abort(); stopRefresh(); };
   }, [applicationId, connection, roomName]);
 
   // Room deletion can trigger the SDK disconnect before the application event arrives.

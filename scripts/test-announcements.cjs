@@ -25,6 +25,16 @@ function fixture() {
       connections++; change = onChange; connected = onConnection; return () => { closes++; };
     } },
   };
+  const helperExports = {};
+  const helperCode = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../utils/applicationRefresh.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+  }).outputText;
+  vm.runInNewContext(helperCode, { exports: helperExports, require(name) {
+    if (name === 'react-native') return dependencies['react-native'];
+    if (name === '@/utils/resourceVersions') return { readResourceVersions: async () => ({ enabled: true, versions: { announcements: '1' } }) };
+    assert.equal(name, '@/utils/applicationRealtime'); return { ...dependencies['./applicationRealtime'], applicationRealtimeEnabled: true };
+  } });
+  dependencies['./applicationRefresh'] = helperExports;
   const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../utils/announcements.ts'), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
   }).outputText;
@@ -70,7 +80,7 @@ test('reconnect and foreground load saved notices; outages preserve the last fee
   assert.equal(values.at(-1).items[0].id, 'announcement_2');
   f.background(); assert.equal(f.closes, 1);
   f.foreground(); await tick(); assert.equal(f.connections, 2);
-  const requests = f.requests; f.ready(true); await tick(); assert.equal(f.requests, requests + 1); stop();
+  const requests = f.requests; f.ready(true); await tick(); assert.equal(f.requests, requests); stop();
 });
 
 test('an account change or unmount discards in-flight announcement responses', async () => {
