@@ -9,10 +9,9 @@ import {
   ActivityIndicator,
   Keyboard,
   Platform,
-  KeyboardAvoidingView,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import api from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -43,6 +42,7 @@ export default function SupportAiModal({
   onClose,
 }: SupportAiModalProps) {
   const { colors, isDark } = useDarkMode();
+  const insets = useSafeAreaInsets();
   const markdownStyles = {
     body: { color: colors.text, fontFamily: 'Poppins-Regular', fontSize: 12, lineHeight: 18 },
     strong: { fontFamily: 'Poppins-Bold', fontWeight: '700' as const },
@@ -88,8 +88,8 @@ export default function SupportAiModal({
     }
   }, [visible, messages]);
 
-  // Track keyboard visibility for input spacing and scrolling. Explicit avoidance is
-  // needed on Android too, where edge-to-edge modals may not resize above the IME.
+  // Match app/chat.tsx: reserve keyboard space at the root, and apply the bottom
+  // safe-area inset once at the composer instead of padding the entire chat twice.
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -194,10 +194,12 @@ export default function SupportAiModal({
     <View
       testID="dara-chat-overlay"
       accessibilityViewIsModal
-      style={{ ...StyleSheet.absoluteFillObject, zIndex: 80, backgroundColor: colors.surface }}
+      style={{
+        ...StyleSheet.absoluteFillObject, zIndex: 80, backgroundColor: colors.surface,
+        paddingBottom: keyboardHeight > 0 ? keyboardHeight + (Platform.OS === 'android' ? 14 : 4) : 0,
+      }}
     >
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: colors.surface }}>
-      <SafeAreaView edges={keyboardHeight > 0 ? ['left', 'right'] : ['left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.surface }}>
         <View
           style={{
             flex: 1,
@@ -424,13 +426,14 @@ export default function SupportAiModal({
 
           {/* Input Bar */}
           <View
+            testID="dara-message-composer"
             style={{
               backgroundColor: colors.surface,
               borderTopWidth: 1,
               borderTopColor: colors.border,
               paddingHorizontal: 16,
               paddingTop: 12,
-              paddingBottom: keyboardHeight > 0 ? 12 : 16,
+              paddingBottom: keyboardHeight > 0 ? 12 : Math.max(insets.bottom, 12),
             }}
           >
             <View
@@ -480,7 +483,6 @@ export default function SupportAiModal({
           </View>
         </View>
       </SafeAreaView>
-      </KeyboardAvoidingView>
     </View>
   );
 }

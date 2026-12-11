@@ -34,6 +34,7 @@ The chat opens as a borderless full-screen overlay in the existing app window. T
 Android native-dialog navigation-bar scrims that can show as a white bottom strip despite
 the app's dark theme. Android hardware Back and the Close button dismiss the chat.
 Safe-area padding keeps the
-header and composer clear of system controls. KeyboardAvoidingView explicitly uses
-height adjustment on Android and padding on iOS. The old 90% height and manual keyboard-height
-padding were removed to avoid a visible outer sheet margin and double keyboard offsets.
+header and composer clear of system controls. Bottom spacing matches `app/chat.tsx`:
+keyboard space is reserved at the root while typing, and only the composer applies
+`max(bottomInset, 12)` when the keyboard is hidden. The outer safe-area wrapper handles
+left/right edges only. There is no second keyboard-avoidance wrapper or bottom inset.

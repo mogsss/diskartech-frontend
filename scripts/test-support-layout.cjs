@@ -28,7 +28,7 @@ function fixture(platform, dark = false) {
       StyleSheet: { absoluteFillObject: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 } },
       BackHandler: { addEventListener: (_name, callback) => { back = callback; return { remove() { if (back === callback) back = undefined; } }; } },
       Keyboard: { dismiss() { dismissed++; }, addListener: (name, callback) => { keyboard[name] = callback; return { remove() {} }; } } },
-    'react-native-safe-area-context': { SafeAreaProvider: 'SafeProvider', SafeAreaView: 'SafeArea' },
+    'react-native-safe-area-context': { SafeAreaProvider: 'SafeProvider', SafeAreaView: 'SafeArea', useSafeAreaInsets: () => ({ top: 44, bottom: 24, left: 0, right: 0 }) },
     '@expo/vector-icons': { MaterialIcons: 'Icon' }, '@/api/axios': { post() { assert.fail('Layout checks must not contact DARA'); } },
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: { surface: dark ? '#1e293b' : '#fff', background: dark ? '#0f172a' : '#eee', text: '#111' }, isDark: dark }) },
     'react-native-markdown-display': 'Markdown',
@@ -58,13 +58,18 @@ for (const platform of ['android', 'ios']) test(`${platform}: full-screen suppor
   assert.equal(f.node('View').style.top, 0); assert.equal(f.node('View').style.bottom, 0);
   assert.equal(f.node('View').style.height, undefined);
   assert.equal(f.node('View').style.borderTopLeftRadius, undefined);
-  assert.equal(f.node('KeyboardAvoider').behavior, platform === 'ios' ? 'padding' : 'height');
-  assert.ok(f.node('SafeArea').edges.includes('bottom'));
+  assert.equal(f.node('KeyboardAvoider'), undefined, 'use the working chat screen strategy without another keyboard adjustment');
+  assert.equal(f.node('View').style.paddingBottom, 0);
+  assert.equal(f.node('SafeArea').edges.includes('bottom'), false);
+  assert.equal(f.node('View', props => props.testID === 'dara-message-composer').style.paddingBottom, 24, 'apply the bottom inset only at the composer');
   f.keyboard(true);
   assert.equal(f.node('SafeArea').edges.includes('bottom'), false);
-  assert.equal(f.node('KeyboardAvoider').style.paddingBottom, undefined, 'native resize/KAV owns keyboard avoidance');
+  assert.equal(f.node('View').style.paddingBottom, 320 + (platform === 'android' ? 14 : 4));
+  assert.equal(f.node('View', props => props.testID === 'dara-message-composer').style.paddingBottom, 12);
   assert.equal(f.node('View').style.bottom, 0, 'the overlay continues covering the available viewport');
-  f.keyboard(false); assert.ok(f.node('SafeArea').edges.includes('bottom'));
+  f.keyboard(false);
+  assert.equal(f.node('View').style.paddingBottom, 0, 'no stale keyboard gap after dismissal');
+  assert.equal(f.node('View', props => props.testID === 'dara-message-composer').style.paddingBottom, 24);
   f.node('Button', props => props.accessibilityLabel === 'Close DARA chat').onPress();
   assert.equal(f.closed, 1); assert.equal(f.dismissed, 1);
 });
