@@ -71,6 +71,7 @@ async function fixture(postResponse) {
     '@/utils/chat': { ensureChatRoom() {}, getStudentParticipantFromStorage: async () => ({}), isGenericName: () => false, resolveOwnerFromJob: () => ({}) },
     '@/utils/notifications': { sendAppNotification: async () => {} },
     '@/utils/notificationFeed': { getCreatedApplicationId: () => 83 },
+    '@/utils/applicationRefresh': { startApplicationRefresh: () => () => {} },
     '@/utils/jobApplications': { getAppliedJobIds: () => new Set() },
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: {}, isDark: true }) },
     '@/hooks/useToast': { useToast: () => ({ showToast: options => toasts.push(options) }) },
@@ -85,10 +86,7 @@ async function fixture(postResponse) {
   function render() { cursor = 0; tree = Screen(); }
   async function settle() { for (let i = 0; i < 15; i++) await Promise.resolve(); render(); }
   render();
-  const nativeSetInterval = global.setInterval;
-  // Keep the screen's polling lifecycle out of this isolated interaction test.
-  global.setInterval = () => 0;
-  try { effects.splice(0).forEach(effect => effect()); } finally { global.setInterval = nativeSetInterval; }
+  effects.splice(0).forEach(effect => effect());
   await settle();
   return {
     requests, scrolls, routes, toasts, settle, render,
