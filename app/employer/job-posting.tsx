@@ -79,7 +79,7 @@ export default function JobPostingScreen() {
             <View className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2">
                 <View className="h-9 w-9 rounded-xl items-center justify-center" style={{ backgroundColor: isDark ? `${accentColor}22` : '#FEF2F2' }}>
-                  <MaterialIcons name="work-outline" size={19} color={accentColor} />
+                  <MaterialIcons name="data-usage" size={19} color={accentColor} />
                 </View>
                 <Text className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>Posting capacity</Text>
               </View>
