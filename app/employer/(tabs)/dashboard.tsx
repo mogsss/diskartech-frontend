@@ -103,9 +103,10 @@ export default function SharedDashboardScreen() {
         }
       } catch { console.warn('Unable to read the cached dashboard profile.'); }
 
-      const [profileResult, jobsResult] = await Promise.allSettled([
+      const [profileResult, jobsResult, applicantsResult] = await Promise.allSettled([
         api.get('/dashboard-data'),
         api.get('/employer/jobs'),
+        api.get('/employer/applicants'),
       ]);
       if (profileResult.status === 'fulfilled' && profileResult.value.data?.status === 'success' && profileResult.value.data.profile) {
         const profile = profileResult.value.data.profile;
@@ -118,7 +119,7 @@ export default function SharedDashboardScreen() {
         return;
       }
       const jobs = jobsResult.value.data.jobs;
-      const applicants: any[] = [];
+      const applicantsById = new Map<string, any>();
       let total = 0;
       jobs.forEach((job: any) => {
         total += applicantCount(job);
@@ -126,7 +127,7 @@ export default function SharedDashboardScreen() {
         job.applications.forEach((application: any) => {
           const student = application.student || application.user || {};
           const name = student.student_name || student.name || student.fullname || 'Student Applicant';
-          applicants.push({
+          applicantsById.set(String(application.id), {
             id: application.id, name, position: job.title,
             status: String(application.status || 'pending').trim().toLowerCase(),
             avatar: avatarUrl(student.avatar || student.profile_picture),
@@ -135,6 +136,24 @@ export default function SharedDashboardScreen() {
           });
         });
       });
+      if (applicantsResult.status === 'fulfilled' && Array.isArray(applicantsResult.value.data?.applicants)) {
+        const jobsById = new Map(jobs.map((job: any) => [String(job.id), job]));
+        applicantsById.clear();
+        applicantsResult.value.data.applicants.forEach((application: any) => {
+          const student = application.student || application.user || {};
+          const job = application.job || jobsById.get(String(application.job_id)) || {};
+          const name = student.student_name || student.name || student.fullname || 'Student Applicant';
+          applicantsById.set(String(application.id), {
+            id: application.id, name, position: job.title || 'Job application',
+            status: String(application.status || 'pending').trim().toLowerCase(),
+            avatar: avatarUrl(student.avatar || student.profile_picture),
+            initials: getInitials(name),
+            createdAt: new Date(application.created_at || 0).getTime() || 0,
+          });
+        });
+        total = applicantsById.size;
+      }
+      const applicants = [...applicantsById.values()];
       applicants.sort((a, b) => b.createdAt - a.createdAt);
       setPostedJobs(jobs);
       setRecentApplicants(applicants);
