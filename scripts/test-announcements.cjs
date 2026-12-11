@@ -31,6 +31,8 @@ function fixture() {
   }).outputText;
   vm.runInNewContext(helperCode, { exports: helperExports, require(name) {
     if (name === 'react-native') return dependencies['react-native'];
+    if (name === '@/utils/chat') return { getLoggedInUserId: async () => userId };
+    if (name === '@/utils/notifications') return { subscribeToAppNotifications: () => () => {} };
     if (name === '@/utils/resourceVersions') return { readResourceVersions: async () => ({ enabled: true, versions: { announcements: '1' } }) };
     assert.equal(name, '@/utils/applicationRealtime'); return { ...dependencies['./applicationRealtime'], applicationRealtimeEnabled: true };
   } });

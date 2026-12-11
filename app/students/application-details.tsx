@@ -298,7 +298,7 @@ export default function StudentApplicationDetailsScreen() {
 
       const stopRefresh = startApplicationRefresh(() => {
         if (isMounted) return fetchApplicationDetails(true);
-      }, { applicationId: String(applicationId) });
+      }, { applicationId: String(applicationId), applicationNotifications: true });
 
       return () => {
         isMounted = false;

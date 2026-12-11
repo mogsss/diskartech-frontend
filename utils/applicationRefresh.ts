@@ -1,11 +1,13 @@
 import { readResourceVersions, type ResourceVersions } from '@/utils/resourceVersions';
+import { getLoggedInUserId } from '@/utils/chat';
+import { subscribeToAppNotifications } from '@/utils/notifications';
 import { AppState } from 'react-native';
 import { applicationRealtimeEnabled, subscribeResourceChanges, type ResourceChange, type ResourceTopic } from '@/utils/applicationRealtime';
 
 /** Refresh on resource events, reconnect and foreground; never poll for data. */
 export function startApplicationRefresh(
   refresh: () => Promise<unknown> | unknown,
-  options: { applicationId?: string; jobId?: string; topics?: ResourceTopic[] } = {},
+  options: { applicationId?: string; jobId?: string; topics?: ResourceTopic[]; applicationNotifications?: boolean } = {},
 ): () => void {
   let stopped = false;
   let active = !AppState.currentState || AppState.currentState === 'active';
@@ -15,6 +17,8 @@ export function startApplicationRefresh(
   let checking = false, checkAgain = false, forceNext = false;
   let generation = 0;
   let unsubscribe: (() => void) | undefined;
+  let unsubscribeNotifications: (() => void) | undefined;
+  let notificationRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   const run = async () => {
     if (stopped || !active) return;
     if (busy) { pending = true; return; }
@@ -75,6 +79,23 @@ export function startApplicationRefresh(
     });
   };
   connect();
+  if (options.applicationNotifications) {
+    void getLoggedInUserId().then(userId => {
+      if (stopped || !userId || userId === 'unknown') return;
+      unsubscribeNotifications = subscribeToAppNotifications(userId, notification => {
+        if (notification?.type !== 'application_status') return;
+        const changedApplicationId = notification.application_id ?? notification.applicationId
+          ?? notification.target_id ?? notification.targetId;
+        if (options.applicationId && changedApplicationId != null
+          && String(changedApplicationId) !== options.applicationId) return;
+        if (notificationRefreshTimer) clearTimeout(notificationRefreshTimer);
+        notificationRefreshTimer = setTimeout(() => {
+          notificationRefreshTimer = undefined;
+          void run();
+        }, 250);
+      });
+    }).catch(() => { /* WebSocket changes remain the primary update path. */ });
+  }
   const appState = AppState.addEventListener('change', state => {
     const next = state === 'active';
     if (active === next) return;
@@ -86,5 +107,12 @@ export function startApplicationRefresh(
       else void run();
     }
   });
-  return () => { stopped = true; pending = false; stopConnection(); appState.remove(); };
+  return () => {
+    stopped = true;
+    pending = false;
+    if (notificationRefreshTimer) clearTimeout(notificationRefreshTimer);
+    unsubscribeNotifications?.();
+    stopConnection();
+    appState.remove();
+  };
 }

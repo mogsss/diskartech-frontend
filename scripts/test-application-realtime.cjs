@@ -18,23 +18,45 @@ function load(file, dependencies, globals = {}) {
   return exports;
 }
 function refreshFixture(enabled = true, options = {}) {
-  let id = 0, change, connection, lifecycle, refreshes = 0, closes = 0;
+  let id = 0, change, connection, lifecycle, notification, refreshes = 0, closes = 0, notificationCloses = 0;
   const timers = new Map();
   let versionReads = 0, versionFailure = false;
   const versions = { jobs: '1', applications: '1', profile: '1', announcements: '1' };
   const appState = { currentState: 'active', addEventListener(_name, fn) { lifecycle = fn; return { remove() { lifecycle = null; } }; } };
   const { startApplicationRefresh } = load('utils/applicationRefresh.ts', {
     '@/utils/resourceVersions': { readResourceVersions: async () => { versionReads++; if (versionFailure) throw Error('Offline'); return { enabled, versions: { ...versions } }; } },
+    '@/utils/chat': { getLoggedInUserId: async () => '7' },
+    '@/utils/notifications': { subscribeToAppNotifications: (userId, callback) => { assert.equal(userId, '7'); notification = callback; return () => { notificationCloses++; }; } },
     'react-native': { AppState: appState }, '@/utils/applicationRealtime': {
       applicationRealtimeEnabled: enabled,
       subscribeResourceChanges(a, b) { change = a; connection = b; return () => { closes++; }; },
     },
-  }, { setInterval(fn, delay) { const key = ++id; timers.set(key, { fn, delay }); return key; }, clearInterval(key) { timers.delete(key); } });
+  }, {
+    setInterval(fn, delay) { const key = ++id; timers.set(key, { fn, delay }); return key; }, clearInterval(key) { timers.delete(key); },
+    setTimeout(fn, delay) { const key = ++id; timers.set(key, { fn, delay }); return key; }, clearTimeout(key) { timers.delete(key); },
+  });
   const stop = startApplicationRefresh(async () => { refreshes++; if (options.refresh) await options.refresh(); }, options);
-  return { timers, stop, change: value => change(value), connection: ready => connection(ready), lifecycle: value => lifecycle(value),
+  return { timers, stop, change: value => change(value), notify: value => notification?.(value),
+    runTimer(key) { const timer = timers.get(key); if (timer) { timers.delete(key); timer.fn(); } },
+    connection: ready => connection(ready), lifecycle: value => lifecycle(value),
     setVersion(topic, version) { versions[topic] = version; }, failVersions(value) { versionFailure = value; }, get versionReads() { return versionReads; },
-    get refreshes() { return refreshes; }, get closes() { return closes; } };
+    get refreshes() { return refreshes; }, get closes() { return closes; }, get notificationCloses() { return notificationCloses; } };
 }
+
+test('student application status notifications refresh the matching screen without polling', async () => {
+  const f = refreshFixture(true, { applicationId: '42', applicationNotifications: true });
+  await tick();
+  assert.equal(f.timers.size, 0);
+  f.notify({ type: 'application', target_id: '42' });
+  f.notify({ type: 'application_status', target_id: '41' });
+  assert.equal(f.timers.size, 0);
+  f.notify({ type: 'application_status', target_id: '42' });
+  assert.equal(f.timers.size, 1);
+  f.runTimer([...f.timers.keys()][0]); await tick();
+  assert.equal(f.refreshes, 1);
+  assert.equal(f.timers.size, 0);
+  f.stop(); assert.equal(f.notificationCloses, 1);
+});
 
 test('events filter to the current application and reconnect reconciles missed changes', async () => {
   const f = refreshFixture(true, { applicationId: '42' });

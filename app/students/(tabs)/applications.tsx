@@ -223,7 +223,7 @@ export default function ApplicationsScreen() {
 
       const stopRefresh = startApplicationRefresh(() => {
         if (isMounted) return fetchApplications(true);
-      });
+      }, { applicationNotifications: true });
 
       return () => {
         isMounted = false;
