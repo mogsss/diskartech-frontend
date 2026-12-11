@@ -60,7 +60,7 @@ export function useApplicantActions({ applicationId, application, setApplication
   const reject = () => confirmAction('Reject Application', 'Are you sure you want to reject this application?', 'Reject', async () => {
     try {
       await updateStatus('rejected');
-      showNotice('Success', 'Application has been rejected.', true);
+      showToast({ type: 'success', title: 'Application Rejected', message: 'The application has been rejected.' });
       await notifyApplicant(application, applicationId, 'Application Update', `Your application for "${jobTitle}" was not accepted.`);
     } catch (error) { showNotice('Error', applicantErrorMessage(error, 'Failed to update application status.')); }
   });

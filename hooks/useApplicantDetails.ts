@@ -1,5 +1,6 @@
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
+import { notifyApplicant } from '@/utils/applicantDetails';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
@@ -18,7 +19,12 @@ export function useApplicantDetails(applicationId?: string) {
       try {
         if (!background) setLoading(true);
         const response = await api.get(`/employer/applications/${applicationId}`);
-        if (mounted && response.data?.status === 'success') setApplication(response.data.application);
+        if (mounted && response.data?.status === 'success') {
+          setApplication(response.data.application);
+          if (response.data.status_changed === true) {
+            void notifyApplicant(response.data.application, applicationId, 'Application Viewed', 'The employer has viewed your application.');
+          }
+        }
         try {
           const review = await api.get(`/applications/${applicationId}/reviews`);
           if (mounted && review.data?.status === 'success') setContractReview(review.data.data);

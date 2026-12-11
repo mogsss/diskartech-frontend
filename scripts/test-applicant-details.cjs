@@ -44,7 +44,7 @@ async function fixture(options = {}) {
       if (url === '/user/profile') return { data: { status: 'success', profile: { detailed_address: 'Zone 1', location: 'Pinamalayan' } } };
       if (url.endsWith('/reviews')) return { data: { status: 'success', data: { has_reviewed: false } } };
       if (url.endsWith('/certificate-data')) return { data: { certificate: { certificate_number: 'DT-COE-42' } } };
-      return { data: { status: 'success', application: state.application } };
+      return { data: { status: 'success', application: state.application, status_changed: state.statusChanged === true } };
     },
     async put(url, data) { requests.push(['PUT', url, plain(data)]); return state.put ? state.put(url, data) : { data: state.response }; },
     async post(url, data) { requests.push(['POST', url, plain(data)]); return state.post ? state.post(url, data) : { data: state.response }; },
@@ -65,7 +65,7 @@ async function fixture(options = {}) {
   const rate = load('utils/jobRate.ts');
   const time = load('utils/interviewTime.ts');
   const router = { push: value => navigation.push(value), back: () => navigation.push('back') };
-  const useDetails = load('hooks/useApplicantDetails.ts', { react, '@/api/axios': api,
+  const useDetails = load('hooks/useApplicantDetails.ts', { react, '@/api/axios': api, '@/utils/applicantDetails': helpers,
     '@/utils/applicationRefresh': { startApplicationRefresh(callback) {
       const id = ++nextTimer; timers.set(id, { callback, delay: 2500 }); return () => timers.delete(id);
     } }, 'expo-router': { useFocusEffect(callback) {
@@ -144,6 +144,31 @@ test('reject confirmation deduplicates repeated taps and failures preserve the c
   assert.match(app.current.actions.notification.message, /cannot update/);
   assert.equal(app.notifications.length, 0);
   assert.equal(app.messages.length, 0);
+});
+
+test('opening a pending application emits one student viewed-status notification', async () => {
+  const app = await fixture({ statusChanged: true });
+  await tick();
+  assert.equal(app.notifications.length, 1);
+  assert.equal(app.notifications[0].type, 'application_status');
+  assert.equal(app.notifications[0].targetId, '42');
+  assert.equal(app.notifications[0].title, 'Application Viewed');
+  app.state.statusChanged = false;
+  await app.poll();
+  assert.equal(app.notifications.length, 1);
+});
+
+test('a successful reject shows a toast while keeping the confirmation step', async () => {
+  const app = await fixture();
+  app.current.actions.reject();
+  const confirmation = app.current.actions.notification;
+  assert.equal(confirmation.title, 'Reject Application');
+  await confirmation.onPrimaryPress();
+  assert.equal(app.current.details.application.status, 'rejected');
+  assert.equal(app.toasts.at(-1).type, 'success');
+  assert.equal(app.toasts.at(-1).title, 'Application Rejected');
+  assert.equal(app.current.actions.notification.visible, false);
+  assert.equal(app.notifications.at(-1).type, 'application_status');
 });
 
 test('hiring preserves all contract fields and stays successful when chat and notifications are unavailable', async () => {
