@@ -9,6 +9,8 @@ import StudentHeaderActions from '@/components/student/StudentHeaderActions';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import AddSkillModal from '@/components/student/modals/AddSkillModal';
 import EditAvailabilityModal from '@/components/student/modals/EditAvailabilityModal';
+import WeeklyScheduleSummary from '@/components/schedule/WeeklyScheduleSummary';
+import { scheduleDraft, weeklyHours } from '@/utils/weeklySchedule';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import LoadingModal from '@/components/ui/modals/LoadingModal';
 import DocumentViewerModal from '@/components/ui/modals/DocumentViewerModal';
@@ -33,6 +35,7 @@ export default function ProfileScreen() {
   const { colors, isDark } = useDarkMode();
   const [refreshing, setRefreshing] = useState(false);
   const [isDrawerVisible, setDrawerVisible] = useState(false);
+  const [scheduleExpanded, setScheduleExpanded] = useState(false);
 
   // Hinatak natin palabas lahat ng data at functions galing sa Custom Hook
   const {
@@ -43,6 +46,13 @@ export default function ProfileScreen() {
     alertModalVisible, setAlertModalVisible, alertModalConfig, showAlertModal,
     handleUploadDocument, handleUploadProfilePic, fetchStudentProfile, uploadingDocument, uploadingProfilePicture
   } = useStudentProfile();
+
+  const availability = scheduleDraft(scheduleSlots, selectedDays, selectedTimeSlot);
+  const hasSchedule = availability.days.length > 0 || Boolean(selectedTimeSlot?.trim());
+  const hours = weeklyHours(availability.slots).toLocaleString('en-PH', { maximumFractionDigits: 1 });
+  const availabilitySummary = availability.days.length
+    ? `${availability.days.length} available ${availability.days.length === 1 ? 'day' : 'days'}${availability.slots.length ? ` · ${hours} hrs/week` : ''}`
+    : hasSchedule ? 'View your saved hours' : 'Add the days and hours you can work';
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -239,8 +249,27 @@ export default function ProfileScreen() {
         <View className="mx-6 mb-5">
           {renderSectionHeader('Availability', 'Let employers know when you can work.', 'Edit', () => setAvailabilityModalVisible(true))}
           <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            {renderInfoRow('schedule', 'Available schedule', formatScheduleText())}
-            {renderInfoRow('work-outline', 'Preferred job type', 'Part-time')}
+            <TouchableOpacity onPress={() => hasSchedule ? setScheduleExpanded(value => !value) : setAvailabilityModalVisible(true)}
+              accessibilityRole="button" accessibilityLabel={hasSchedule ? 'Available schedule' : 'Add available schedule'}
+              accessibilityState={hasSchedule ? { expanded: scheduleExpanded } : undefined}
+              accessibilityHint={hasSchedule ? 'Show or hide your available hours for each day' : 'Choose your available days and hours'}
+              activeOpacity={0.75} className="flex-row items-center gap-3" style={{ minHeight: 48 }}>
+              <View className="w-10 h-10 items-center justify-center"><MaterialIcons name="schedule" size={20} color={accentText} /></View>
+              <View className="flex-1">
+                <Text className="text-xs mb-1" style={{ color: colors.textSecondary }}>Available schedule</Text>
+                <Text className="text-sm font-medium leading-5" style={{ color: colors.text }}>{availabilitySummary}</Text>
+              </View>
+              <MaterialIcons name={hasSchedule ? (scheduleExpanded ? 'expand-less' : 'expand-more') : 'add'} size={22} color={accentText} />
+            </TouchableOpacity>
+            {scheduleExpanded && hasSchedule && <View className="mt-4 pt-4 border-t" style={{ borderColor: colors.border }}>
+              <Text className="text-xs mb-4" style={{ color: colors.textSecondary }}>Weekly schedule · Philippine time</Text>
+              {availability.slots.length
+                ? <WeeklyScheduleSummary slots={availability.slots} divided />
+                : <Text className="text-sm leading-6" style={{ color: colors.text }}>{formatScheduleText()}</Text>}
+            </View>}
+            <View className="mt-4 pt-4 border-t" style={{ borderColor: colors.border }}>
+              {renderInfoRow('work-outline', 'Preferred job type', 'Part-time')}
+            </View>
           </View>
         </View>
 
