@@ -72,3 +72,10 @@ A changed status (or rejection reason) records the new profile timestamp.
 This cache is local to the installation; reinstalling or using another device
 initializes it from the profile again. An authoritative historical verification
 event date would require a dedicated backend timestamp.
+
+
+Completed verification cards reconstructed from the profile are marked as status
+summaries and sorted after actual activity. Their dates remain unchanged; the app
+does not guess a historical approval date. Pending/rejected statuses and actual
+live verification alerts continue to sort normally by date. This applies to all
+three account roles, including existing locally cached summary dates.

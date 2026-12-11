@@ -214,7 +214,7 @@ test('dismissals are scoped to the recipient account', async () => {
   stop();
 });
 
-function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(role), announcements = [] } = {}) {
+function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(role), announcements = [], profileUpdatedAt = 50 } = {}) {
   const storage = storageFixture();
   storage.data.set('userData', JSON.stringify({ id: 1, role }));
   const slots = [], effects = [], toasts = [], routes = [], chatReads = [];
@@ -263,7 +263,7 @@ function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(r
     '@/api/axios': { get: async url => ({ data: url === '/student/applications'
       ? { applications: [{ id: 27, status: 'interview', updated_at: 100, job: { title: 'Tutor' } }] }
       : url === '/employer/applicants' ? { status: 'success', applicants: [{ id: 27, status: 'pending', created_at: 100, student: { student_name: 'Juan' }, job: { title: 'Tutor' } }] }
-      : { profile: { isVerified: true, updated_at: 50 } } }) },
+      : { profile: { isVerified: true, updated_at: profileUpdatedAt } } }) },
     'firebase/firestore': cloud.firestore,
   };
   for (const name of ['NotificationCard', 'SafeStatusBar']) dependencies[`@/components/ui/${name}`] = name;
@@ -472,3 +472,17 @@ test('verification decisions get new dates while accounts remain isolated', asyn
   assert.equal(await app.getVerificationNotificationTimestamp('student', 'verified', 400), 100);
   assert.equal(await app.getVerificationNotificationTimestamp('student', 'rejected:invalid ID', 500), 500);
 });
+
+
+for (const role of ['student', 'employer', 'household']) {
+  test(`${role}: recent profile edits cannot put the verified summary above other notifications`, async () => {
+    const app = screenFixture({ role, profileUpdatedAt: 1000 });
+    await app.settle();
+    const feed = app.list().data;
+    assert.ok(feed.length > 1);
+    assert.equal(feed.at(-1).isStatusSummary, true);
+    assert.equal(feed.at(-1).timestampMs, 1000);
+    assert.notEqual(feed[0].type, 'verification');
+    app.stop();
+  });
+}

@@ -170,6 +170,7 @@ export default function NotificationsScreen() {
                 studentNotifs.push({
                   id: notifId,
                   title: 'Student Account Verified',
+                  isStatusSummary: true,
                   message: 'Your student credentials have been verified! You can now apply for jobs.',
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
@@ -286,6 +287,7 @@ export default function NotificationsScreen() {
                 empNotifs.push({
                   id: notifId,
                   title: 'Account Verified',
+                  isStatusSummary: true,
                   message: 'Your account is verified! You can now hire workers.',
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
