@@ -124,16 +124,7 @@ export default function ApplicationsScreen() {
           setCancellingId(app.id);
           const response = await api.post(`/student/applications/${app.id}/cancel`);
           if (response.data && response.data.status === 'success') {
-            setNotification({
-              visible: true,
-              title: 'Application Cancelled',
-              message: 'Your application has been successfully cancelled.',
-              iconName: 'check-circle',
-              iconColor: '#16A34A',
-              iconBgColor: 'bg-emerald-50',
-              primaryButtonText: 'Done',
-              onPrimaryPress: closeNotification,
-            });
+            showToast({ type: 'success', title: 'Application Cancelled', message: 'Your application has been successfully cancelled.' });
             await fetchApplications(true);
           } else {
             throw new Error(response.data?.message || 'Unable to update application at this time.');
