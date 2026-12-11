@@ -16,6 +16,8 @@ import DrawerMenuButton from '@/components/ui/DrawerMenuButton';
 import api, { STORAGE_URL } from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import AccountHeaderActions from '@/components/common/AccountHeaderActions';
+import { getLoggedInUserId } from '@/utils/chat';
+import { subscribeToAppNotifications } from '@/utils/notifications';
 
 type IconName = keyof typeof MaterialIcons.glyphMap;
 
@@ -172,8 +174,32 @@ export default function SharedDashboardScreen() {
   }, [isHousehold]);
 
   useFocusEffect(useCallback(() => {
+    let active = true;
+    let stopNotifications: (() => void) | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const refreshLiveDashboard = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        if (active) void fetchDashboardData(true);
+      }, 250);
+    };
+
     fetchDashboardData();
-    return startApplicationRefresh(() => fetchDashboardData(true), { topics: ['applications', 'jobs', 'profile'] });
+    void getLoggedInUserId().then((userId) => {
+      if (!active || !userId || userId === 'unknown') return;
+      stopNotifications = subscribeToAppNotifications(userId, (notification) => {
+        if (notification?.type === 'application') refreshLiveDashboard();
+      });
+    }).catch(() => { /* The WebSocket remains the primary live update path. */ });
+
+    const stopRealtime = startApplicationRefresh(refreshLiveDashboard, { topics: ['applications', 'jobs', 'profile'] });
+    return () => {
+      active = false;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      stopNotifications?.();
+      stopRealtime();
+    };
   }, [fetchDashboardData]));
 
   const onRefresh = () => { setRefreshing(true); fetchDashboardData(); };
