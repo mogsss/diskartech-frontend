@@ -22,14 +22,26 @@ export function canEditInterview(call: InterviewCallAvailability | null, now: nu
   return now < Date.parse(call.starts_at);
 }
 
-/** Both online and walk-in interviews unlock hiring at their scheduled start. */
+/** Online calls unlock hiring 60 seconds after ending; walk-in interviews use their scheduled time. */
 export function canHireAfterInterview(call: InterviewCallAvailability | null, now: number): boolean {
-  return !!call?.starts_at && Number.isFinite(now) && now >= Date.parse(call.starts_at);
+  if (!call || !Number.isFinite(now)) return false;
+  if (call.active) {
+    if (!call.ended_at) return false;
+    const unlockAt = Date.parse(call.ended_at) + 60_000;
+    return Number.isFinite(unlockAt) && now >= unlockAt;
+  }
+  return !!call.starts_at && now >= Date.parse(call.starts_at);
 }
 
 export function interviewHiringMessage(call: InterviewCallAvailability | null, now: number): string {
   if (!call) return 'Checking interview schedule…';
   if (!call.starts_at || !Number.isFinite(Date.parse(call.starts_at))) return 'Set a valid interview date and time before hiring.';
+  if (call.active) {
+    if (!call.ended_at) return 'Finish the interview first. Hiring unlocks 60 seconds after it ends.';
+    const remaining = Math.max(0, Date.parse(call.ended_at) + 60_000 - now);
+    if (remaining > 0) return `You can review this hire in ${Math.ceil(remaining / 1000)} seconds.`;
+    return 'Interview complete. You can now review and confirm the hire.';
+  }
   return canHireAfterInterview(call, now) ? 'Ready to review the hire.' : 'Hiring becomes available at the scheduled interview date and time (Philippine time).';
 }
 

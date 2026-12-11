@@ -175,6 +175,10 @@ export function useApplicantActions({ applicationId, application, setApplication
         showToast({ type: 'warning', title: 'Interview not ready for hiring', message: interviewAvailability.hireMessage });
         return;
       }
+      if (application?.status === 'interview') {
+        confirmAction('Confirm hiring decision', `Are you sure you want to hire ${student.student_name || 'this applicant'}? You can review the contract details before completing the hire.`, 'Review contract', async () => setHireVisible(true));
+        return;
+      }
       setHireVisible(true);
     }, closeHire: () => setHireVisible(false),
     hireSuccessVisible, closeHireSuccess: () => setHireSuccessVisible(false),
