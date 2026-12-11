@@ -251,14 +251,14 @@ test('document preview, refreshed resume links, and browser fallback retain thei
   assert.deepEqual(app.links, app.browser);
 });
 
-test('delete waits for confirmation and success acknowledgement before navigating back', async () => {
+test('delete waits for confirmation then shows a success toast and navigates back', async () => {
   const app = await fixture();
   app.current.actions.deleteApplication();
   assert.equal(app.requests.filter(request => request[0] === 'DELETE').length, 0);
   await app.current.actions.notification.onPrimaryPress();
   assert.equal(app.requests.filter(request => request[0] === 'DELETE').length, 1);
-  assert.equal(app.navigation.length, 0);
-  app.current.actions.notification.onPrimaryPress();
+  assert.equal(app.current.actions.notification.visible, false);
+  assert.deepEqual(app.toasts.at(-1), { type: 'success', title: 'Application Deleted', message: 'Application has been deleted.' });
   assert.deepEqual(app.navigation, ['back']);
 });
 

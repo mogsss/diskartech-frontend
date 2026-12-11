@@ -149,7 +149,8 @@ export function useApplicantActions({ applicationId, application, setApplication
     try {
       const response = await api.delete(`/employer/applications/${applicationId}`);
       if (response.data?.status !== 'success') throw new Error(response.data?.message || 'Unable to complete this action.');
-      showNotice('Application Deleted', 'Application has been deleted.', true, () => router.back());
+      showToast({ type: 'success', title: 'Application Deleted', message: 'Application has been deleted.' });
+      router.back();
     } catch (error) { showNotice('Error', applicantErrorMessage(error, 'Failed to delete application.')); }
   });
   const message = () => withBusyAction('chat', async () => {
