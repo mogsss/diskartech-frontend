@@ -73,3 +73,18 @@ export function getNotificationActionSources(selected: NotificationFeedItem[], s
   const ids = new Set(selected.flatMap(item => item.mergedIds || [item.id]));
   return sources.filter(item => ids.has(item.id));
 }
+
+// Profile updated_at also changes for ordinary edits. Keep the synthetic status
+// notice at its original date until the verification decision actually changes.
+export async function getVerificationNotificationTimestamp(userId: string, status: string, timestampMs: number): Promise<number> {
+  const key = `verification_notification:${userId}`;
+  const stored = await AsyncStorage.getItem(key);
+  if (stored) {
+    try {
+      const previous = JSON.parse(stored);
+      if (previous.status === status && Number.isFinite(previous.timestampMs)) return previous.timestampMs;
+    } catch { /* Replace an invalid cached value with the current status. */ }
+  }
+  await AsyncStorage.setItem(key, JSON.stringify({ status, timestampMs }));
+  return timestampMs;
+}

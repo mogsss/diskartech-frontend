@@ -12,7 +12,7 @@ import {
 import { db } from '@/utils/firebase';
 import { APP_NOTIFICATIONS_COLLECTION } from '@/utils/notifications';
 import { mergeNotificationSources } from '@/utils/notificationFeed';
-import { applyNotificationPreferences, getNotificationActionSources, saveNotificationAction } from '@/utils/notificationPreferences';
+import { applyNotificationPreferences, getNotificationActionSources, saveNotificationAction, getVerificationNotificationTimestamp } from '@/utils/notificationPreferences';
 import { useNotificationPreferences } from '@/hooks/useNotificationPreferences';
 import { useAnnouncements } from '@/hooks/useAnnouncements';
 import { deleteNotificationSources, NOTIFICATION_DISMISSAL_TYPE } from '@/utils/notificationActions';
@@ -161,7 +161,9 @@ export default function NotificationsScreen() {
               const hasUploadedDocs = !!profile.school_id || !!profile.coe;
 
               const notifId = 'student_verification_status';
-              const ms = getTimestampMs(profile.updated_at || profile.created_at);
+              const verificationState = isVerified ? 'verified' : isRejected ? `rejected:${profile.rejection_reason}` : hasUploadedDocs ? 'pending' : 'required';
+              const ms = await getVerificationNotificationTimestamp(currentUserId, verificationState,
+                getTimestampMs(profile.updated_at || profile.created_at));
 
               if (isVerified) {
                 studentNotifs.push({
@@ -275,7 +277,9 @@ export default function NotificationsScreen() {
               const hasUploadedDocs = !!profile.valid_id_path || !!profile.employer_certificate_path;
 
               const notifId = 'verification_status';
-              const ms = getTimestampMs(profile.updated_at || profile.created_at);
+              const verificationState = isVerified ? 'verified' : isRejected ? `rejected:${profile.rejection_reason}` : hasUploadedDocs ? 'pending' : 'required';
+              const ms = await getVerificationNotificationTimestamp(currentUserId, verificationState,
+                getTimestampMs(profile.updated_at || profile.created_at));
 
               if (isVerified) {
                 empNotifs.push({

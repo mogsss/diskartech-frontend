@@ -61,3 +61,14 @@ Client-side recipient checks do not replace authorization in trusted server/rule
 Existing Firebase authentication/rule hardening is separate from this UI fix.
 Tests use mocked transactions/listeners; verify on a test account/device before
 release, including deleting an alert, reopening, and a new event arriving later.
+
+## Verification notice dates
+
+The feed sorts newest first; verification notices are not pinned. Since the API
+provides a general profile `updated_at`, the app now saves the first observed date
+for each verification state in per-account AsyncStorage. Ordinary profile edits
+cannot make an unchanged verification notice appear new or undo its dismissal.
+A changed status (or rejection reason) records the new profile timestamp.
+This cache is local to the installation; reinstalling or using another device
+initializes it from the profile again. An authoritative historical verification
+event date would require a dedicated backend timestamp.

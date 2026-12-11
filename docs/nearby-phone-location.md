@@ -1,3 +1,16 @@
+# Nearby uses the saved profile location
+
+Student Home Nearby now calls GET `/student/nearby-jobs`, which uses the saved
+student profile coordinates. Tapping Nearby or pulling to refresh does not request
+phone location or send GPS coordinates. Update the profile location to change the
+Nearby origin. A missing profile location shows an instruction to add one.
+
+The phone-location hook and backend POST support remain available for the previous
+trial; Home no longer uses them. Native location support remains needed by map pickers.
+
+<details>
+<summary>Previous phone-location trial (no longer used by Home)</summary>
+
 # Nearby phone-location trial
 
 Local branch: `trial/nearby-gps` in both existing frontend-websocket-trial and
@@ -62,3 +75,5 @@ outcomes, permanent denial, settings return/retry, no popup loops, no persistent
 repeated Nearby taps, pull-to-refresh, stale responses, and the existing bookmark behavior.
 TypeScript and the Android production export both passed. Actual phone dialogs still
 require a device check. The rollback point for this frontend-only follow-up is 45d0007.
+
+</details>

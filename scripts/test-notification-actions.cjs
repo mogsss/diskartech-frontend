@@ -445,3 +445,29 @@ for (const role of ['employer', 'household']) {
     app.stop();
   });
 }
+
+
+test('verification date survives profile edits and reloads so newer alerts stay first', async () => {
+  const app = storageFixture();
+  const original = await app.getVerificationNotificationTimestamp('student', 'verified', 50);
+  const reloaded = load('utils/notificationPreferences.ts', { '@react-native-async-storage/async-storage': app.storage });
+  const unchanged = await reloaded.getVerificationNotificationTimestamp('student', 'verified', 300);
+  assert.equal(original, 50);
+  assert.equal(unchanged, 50);
+  const feed = load('utils/notificationFeed.ts').mergeNotificationSources([
+    { id: 'verification', type: 'verification', timestampMs: unchanged },
+    { id: 'announcement', type: 'announcement', timestampMs: 200 },
+  ]);
+  assert.equal(feed[0].id, 'announcement');
+  await app.saveNotificationAction('student', 'deleted', [{ id: 'verification', timestampMs: original }]);
+  assert.equal(app.applyNotificationPreferences([feed[1]], await app.readNotificationPreferences('student')).length, 0);
+});
+
+test('verification decisions get new dates while accounts remain isolated', async () => {
+  const app = storageFixture();
+  assert.equal(await app.getVerificationNotificationTimestamp('student', 'pending', 50), 50);
+  assert.equal(await app.getVerificationNotificationTimestamp('student', 'verified', 100), 100);
+  assert.equal(await app.getVerificationNotificationTimestamp('employer', 'verified', 200), 200);
+  assert.equal(await app.getVerificationNotificationTimestamp('student', 'verified', 400), 100);
+  assert.equal(await app.getVerificationNotificationTimestamp('student', 'rejected:invalid ID', 500), 500);
+});

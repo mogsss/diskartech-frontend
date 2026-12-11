@@ -1,4 +1,3 @@
-import { useNearbyLocation } from '@/hooks/useNearbyLocation';
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useState, useCallback } from 'react';
 import {
@@ -68,12 +67,6 @@ export default function HomeScreen() {
 
   const [realNearbyJobs, setRealNearbyJobs] = useState<any[]>([]);
   const [loadingNearby, setLoadingNearby] = useState(true);
-  const nearbyLocation = useNearbyLocation(() => {
-    if (activeTab !== 'nearby') return;
-    setLoadingNearby(true);
-    setRealNearbyJobs([]);
-    void fetchNearbyJobsFromAPI();
-  });
   const [nearbyError, setNearbyError] = useState<string | null>(null);
 
   const [realAllJobs, setRealAllJobs] = useState<any[]>([]);
@@ -175,12 +168,8 @@ export default function HomeScreen() {
     currentSaved: any[] = savedJobs,
     currentApplied: Set<string> = appliedJobIds
   ) => {
-    const origin = nearbyLocation.getOrigin();
     try {
-      const response = origin.coordinates
-        ? await api.post('/student/nearby-jobs', origin.coordinates)
-        : await api.get('/student/nearby-jobs');
-      if (origin.revision !== nearbyLocation.getOrigin().revision) return;
+      const response = await api.get('/student/nearby-jobs');
       if (response.data && response.data.status === 'success') {
         setNearbyError(null);
         const newJobs = formatJobsWithMetadata(response.data.jobs, currentSaved, currentApplied);
@@ -190,26 +179,17 @@ export default function HomeScreen() {
         });
       }
     } catch (error: any) {
-      if (origin.revision !== nearbyLocation.getOrigin().revision) return;
       setRealNearbyJobs([]);
-      setNearbyError(error?.response?.status === 422 && !origin.coordinates
-        ? 'Add a location to your profile or use your phone location.'
+      setNearbyError(error?.response?.status === 422
+        ? 'Add a location to your profile to find nearby jobs.'
         : 'Could not load nearby jobs. Pull down to try again.');
     } finally {
-      if (origin.revision === nearbyLocation.getOrigin().revision) setLoadingNearby(false);
+      setLoadingNearby(false);
     }
   };
 
-  const usePhoneLocation = async () => {
-    if (await nearbyLocation.requestPhoneLocation()) {
-      setLoadingNearby(true);
-      setRealNearbyJobs([]);
-      await fetchNearbyJobsFromAPI();
-    }
-  };
   const selectFeed = (feed: JobFeed) => {
     setActiveTab(feed);
-    if (feed === 'nearby') void usePhoneLocation();
   };
   const fetchAllJobsFromAPI = async (
     currentSaved: any[] = savedJobs,
@@ -304,7 +284,6 @@ export default function HomeScreen() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      if (activeTab === 'nearby') await nearbyLocation.requestPhoneLocation();
       await loadAllData(false);
     } finally { setRefreshing(false); }
   };
@@ -409,7 +388,7 @@ export default function HomeScreen() {
 
   const isCurrentLoading =
     activeTab === 'nearby'
-      ? loadingNearby || nearbyLocation.busy
+      ? loadingNearby
       : activeTab === 'ai_match'
         ? loadingAi && forYouJobs.length === 0
         : activeTab === 'saved'
@@ -421,7 +400,7 @@ export default function HomeScreen() {
   const feedTitle = { all: 'Explore opportunities', nearby: 'Jobs near you', ai_match: 'Recommended for you', saved: 'Your saved jobs' }[activeTab];
   const feedDescription = {
     all: 'Find a role that match with your schedule.',
-    nearby: nearbyLocation.message,
+    nearby: 'Opportunities close to your profile location.',
     ai_match: matchedSource === 'fallback_math'
       ? 'Featured Premium openings plus matches based on your available days.'
       : 'Featured Premium openings plus matches based on your skills and schedule.',
@@ -471,7 +450,7 @@ export default function HomeScreen() {
     );
     const searching = Boolean(searchQuery.trim());
     const emptyTitle = searching ? 'No matching results' : activeTab === 'saved' ? 'Start your shortlist' : activeTab === 'nearby' ? (nearbyError ? 'Nearby jobs unavailable' : 'No nearby openings yet') : activeTab === 'ai_match' ? 'No matches just yet' : 'New opportunities are on the way';
-    const emptyMessage = searching ? 'Try a different job title, skill or employer name.' : activeTab === 'saved' ? 'Tap the bookmark on a job to keep it here for later.' : activeTab === 'nearby' ? (nearbyError || (nearbyLocation.source === 'phone' ? 'Try updating your phone location or explore all jobs.' : 'Check your profile location or explore all available jobs.')) : activeTab === 'ai_match' ? 'Keep your skills and availability up to date, or browse all jobs.' : 'Pull down to refresh and check for new job openings.';
+    const emptyMessage = searching ? 'Try a different job title, skill or employer name.' : activeTab === 'saved' ? 'Tap the bookmark on a job to keep it here for later.' : activeTab === 'nearby' ? (nearbyError || 'Check your profile location or explore all available jobs.') : activeTab === 'ai_match' ? 'Keep your skills and availability up to date, or browse all jobs.' : 'Pull down to refresh and check for new job openings.';
     return (
       <View className="border rounded-3xl mx-6 px-6 py-8 items-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
         <View className="w-16 h-16 rounded-3xl items-center justify-center" style={{ backgroundColor: accentSurface }}><MaterialIcons name={searching ? 'search-off' : activeTab === 'saved' ? 'bookmark-border' : 'work-outline'} size={30} color={accentText} /></View>
