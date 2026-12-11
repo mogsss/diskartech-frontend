@@ -1,3 +1,4 @@
+import { useToast } from '@/hooks/useToast';
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useCallback, useState } from 'react';
 import {
@@ -49,6 +50,7 @@ import ApplicationStatusCard from '@/components/student/application-details/Appl
 
 export default function StudentApplicationDetailsScreen() {
   const { colors, isDark } = useDarkMode();
+  const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const accentColor = isDark ? colors.accent : '#B91C1C';
@@ -600,19 +602,8 @@ export default function StudentApplicationDetailsScreen() {
           setDeleting(true);
           const response = await api.delete(`/student/applications/${application.id}`);
           if (response.data && response.data.status === 'success') {
-            setNotification({
-              visible: true,
-              title: 'Application Deleted',
-              message: 'The application record has been removed.',
-              iconName: 'check-circle',
-              iconColor: '#16A34A',
-              iconBgColor: 'bg-emerald-50',
-              primaryButtonText: 'Done',
-              onPrimaryPress: () => {
-                closeNotification();
-                router.back();
-              },
-            });
+            showToast({ type: 'success', title: 'Application Deleted', message: 'The application record has been removed.' });
+            router.back();
           }
         } catch (error: any) {
           console.error('Error deleting application:', error);

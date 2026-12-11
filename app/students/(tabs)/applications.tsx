@@ -1,3 +1,4 @@
+import { useToast } from '@/hooks/useToast';
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
@@ -39,6 +40,7 @@ const tabs = [
 
 export default function ApplicationsScreen() {
   const { colors, isDark } = useDarkMode();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]>('All');
   const [applications, setApplications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -173,16 +175,7 @@ export default function ApplicationsScreen() {
           setDeletingId(app.id);
           const response = await api.delete(`/student/applications/${app.id}`);
           if (response.data && response.data.status === 'success') {
-            setNotification({
-              visible: true,
-              title: 'Application Deleted',
-              message: 'The application record has been removed.',
-              iconName: 'check-circle',
-              iconColor: '#16A34A',
-              iconBgColor: 'bg-emerald-50',
-              primaryButtonText: 'Done',
-              onPrimaryPress: closeNotification,
-            });
+            showToast({ type: 'success', title: 'Application Deleted', message: 'The application record has been removed.' });
             await fetchApplications(true);
           } else {
             throw new Error(response.data?.message || 'Unable to update application at this time.');

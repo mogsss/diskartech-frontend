@@ -1,3 +1,4 @@
+import { useToast } from '@/hooks/useToast';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View, Modal, ActivityIndicator } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -30,6 +31,7 @@ export default function ApplicationDetailsModal({
     onApplicationDeleted 
 }: ApplicationDetailsModalProps) {
     const { colors, isDark } = useDarkMode();
+    const { showToast } = useToast();
     const [companyName, setCompanyName] = useState('Employer');
     const [ownerId, setOwnerId] = useState('employer_default');
     const [employerAvatar, setEmployerAvatar] = useState('');
@@ -215,22 +217,9 @@ export default function ApplicationDetailsModal({
                     const response = await api.delete(`/student/applications/${application.id}`);
 
                     if (response.data && response.data.status === 'success') {
-                        setNotification({
-                            visible: true,
-                            title: 'Application Deleted',
-                            message: 'The application record has been removed.',
-                            iconName: 'check-circle',
-                            iconColor: '#16A34A',
-                            iconBgColor: 'bg-emerald-50',
-                            primaryButtonText: 'Done',
-                            onPrimaryPress: () => {
-                                closeNotification();
-                                onClose();
-                                if (onApplicationDeleted) {
-                                    onApplicationDeleted();
-                                }
-                            },
-                        });
+                        showToast({ type: 'success', title: 'Application Deleted', message: 'The application record has been removed.' });
+                        onClose();
+                        onApplicationDeleted?.();
                     }
                 } catch (error: any) {
                     console.error('Error deleting application:', error);
