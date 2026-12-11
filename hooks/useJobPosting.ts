@@ -434,6 +434,19 @@ export function useJobPosting({ jobId, type }: JobPostingOptions) {
         } else {
           const quotaError = jobQuotaError(data);
           if (response.status === 422 && quotaError) { showQuotaNotice(quotaError); return; }
+          if (data.action_restricted === true) {
+            setNotificationConfig({
+              visible: true,
+              title: 'Account Restricted',
+              message: data.message || 'This account is restricted from posting or editing jobs.',
+              iconName: 'block',
+              iconColor: '#DC2626',
+              iconBgColor: 'bg-red-50',
+              primaryButtonText: 'Got it',
+              onPrimaryPress: () => setNotificationConfig((prev) => ({ ...prev, visible: false })),
+            });
+            return;
+          }
           if (
             response.status === 403 ||
             data.needs_verification ||

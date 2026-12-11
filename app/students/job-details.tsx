@@ -387,21 +387,22 @@ export default function JobDetailsScreen() {
         (error.response?.data?.message &&
           error.response.data.message.toLowerCase().includes('verify'))
       ) {
+        const actionRestricted = error.response?.data?.action_restricted === true;
         setNotification({
           visible: true,
-          title: 'Verification Required',
+          title: actionRestricted ? 'Account Restricted' : 'Verification Required',
           message:
             error.response?.data?.message,
-          iconName: 'verified-user',
+          iconName: actionRestricted ? 'block' : 'verified-user',
           iconColor: '#DC2626',
           iconBgColor: 'bg-red-50',
-          primaryButtonText: 'Verify Account',
+          primaryButtonText: actionRestricted ? 'Got it' : 'Verify Account',
           onPrimaryPress: () => {
             closeNotification();
-            router.push('/students/verification-status');
+            if (!actionRestricted) router.push('/students/verification-status');
           },
-          secondaryButtonText: 'Cancel',
-          onSecondaryPress: closeNotification,
+          secondaryButtonText: actionRestricted ? undefined : 'Cancel',
+          onSecondaryPress: actionRestricted ? undefined : closeNotification,
         });
         return;
       }
