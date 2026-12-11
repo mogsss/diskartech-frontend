@@ -41,7 +41,7 @@ function harness() {
   const helpersMock = {
     CHATS_COLLECTION: 'chats', getLoggedInUserId: async () => session.userId, normalizeChatFields: data => data,
     getLoggedInRole: async () => session.role,
-    getOtherParticipant: () => ({ id: '2', name: 'Employer', avatar: '' }), getTimestampMs: () => 0,
+    getOtherParticipant: () => ({ id: '2', name: 'Employer', avatar: '' }), isGenericName: name => name === 'BUSINESS', getTimestampMs: () => 0,
     markChatAsRead() {}, sendChatMessage: async params => { sends.push(params); return sender.send(params); },
     clearChatConversation: async (...params) => { clears.push(params); return clearer.clear(...params); },
     getMessageCreatedAt: () => null, getMessageSenderId: data => data.sender_id,

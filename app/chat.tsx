@@ -37,6 +37,7 @@ import {
   getMessageCreatedAt,
   getMessageSenderId,
   getOtherParticipant,
+  isGenericName,
   getTimestampMs,
   markChatAsRead,
   normalizeChatFields,
@@ -191,7 +192,7 @@ export default function ChatScreen() {
         setChatUser((prev) => ({
           ...prev,
           id: other.id,
-          name: other.name,
+          name: isGenericName(other.name) ? prev.name : other.name,
           avatar: other.avatar,
           online: true,
           isVerified: isVerifiedDoc || prev.isVerified,
@@ -225,7 +226,7 @@ export default function ChatScreen() {
           setChatUser((prev) => ({
             ...prev,
             isVerified: verified,
-            name: liveName || prev.name,
+            name: liveName && !isGenericName(liveName) ? liveName : prev.name,
             avatar: avatarUrl || prev.avatar,
           }));
         }

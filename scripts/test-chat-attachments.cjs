@@ -104,10 +104,16 @@ test('upload service failures show safe messages and never echo provider respons
 });
 
 function chatHarness() {
-  const writes = []; const commits = []; let fail = false; let pushes = 0;
+  const writes = []; const commits = []; const remotePushes = []; let fail = false; let pushes = 0;
   const firestore = {
     collection: (...parts) => ({ parts }),
     doc: (...parts) => ({ path: parts.map(part => typeof part === 'object' ? 'db' : part).join('/') }),
+    getDoc: async () => ({ exists: () => true, data: () => ({
+      owner_user_id: '2', owner_role: 'employer', owner_name: 'BUSINESS', owner_avatar_url: '',
+      student_user_id: '1', student_name: 'Student Applicant', student_avatar_url: '',
+      sender_id: '1', sender_name: 'Student Applicant', sender_role: 'student',
+      receiver_id: '2', receiver_name: 'BUSINESS', receiver_role: 'employer',
+    }) }),
     serverTimestamp: () => 'server-time',
     writeBatch: () => {
       const staged = [];
@@ -115,10 +121,17 @@ function chatHarness() {
     },
   };
   const chat = load('utils/chat.ts', {
-    '@/utils/firebase': { db: {} }, 'firebase/firestore': firestore, '@/types/chat': {}, './chatHelpers': {}, './chatAttachments': helpers,
-    './notifications': { getRecipientPushToken: async () => { pushes++; return null; } },
+    '@/utils/firebase': { db: {} }, 'firebase/firestore': firestore, '@/types/chat': {}, './chatHelpers': {
+      isGenericName: name => ['BUSINESS', 'Employer', 'Student Applicant', 'User'].includes(name),
+      getOtherParticipant: (chat, id) => ({ id: id === '2' ? '1' : '2', name: 'Student Applicant', avatar: '' }),
+      getParticipantNameFromStorage: async id => id === '2' ? 'Regine Velasquez' : '',
+    }, './chatAttachments': helpers,
+    './notifications': {
+      getRecipientPushToken: async () => { pushes++; return 'ExponentPushToken[fixture]'; },
+      sendRemotePushNotification: async params => { remotePushes.push(params); return true; },
+    },
   });
-  return { send: chat.sendChatMessage, writes, commits, fail(value) { fail = value; }, pushes: () => pushes };
+  return { send: chat.sendChatMessage, writes, commits, remotePushes, fail(value) { fail = value; }, pushes: () => pushes };
 }
 
 test('attachment-only messages update the message and conversation preview atomically', async () => {
@@ -137,4 +150,14 @@ test('failed Firestore writes leave no partial message and a retry keeps the sam
   app.fail(false); await app.send(message);
   assert.equal(app.commits[0][0].ref.path, app.commits[1][0].ref.path);
   assert.equal(app.writes[0].body.text, 'Hello'); assert.equal(app.pushes(), 1);
+});
+
+test('chat push uses the current sender account name instead of the other participant name', async () => {
+  const app = chatHarness();
+  await app.send({ chatId: 'chat_u1_u2', senderId: '2', senderName: 'BUSINESS', receiverId: '1', receiverName: 'Student Applicant', text: 'Hello', messageId: 'owner-message' });
+  assert.equal(app.writes[0].body.sender_name, 'Regine Velasquez');
+  assert.equal(app.remotePushes[0].title, 'Regine Velasquez');
+  const chatUpdate = app.writes.find(write => write.ref.path.endsWith('chats/chat_u1_u2')).body;
+  assert.equal(Object.hasOwn(chatUpdate, 'sender_name'), false);
+  assert.equal(Object.hasOwn(chatUpdate, 'receiver_name'), false);
 });
