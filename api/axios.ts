@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 
 let isLoggingOut = false;
 
-export const BACKEND_URL = 'https://diskartech-backend.onrender.com';
+export const BACKEND_URL = (process.env.EXPO_PUBLIC_BACKEND_URL || 'https://diskartech-backend.onrender.com').replace(/\/$/, '');
 export const STORAGE_URL = `${BACKEND_URL}/storage/`;
 
 function isPublicAuthRequest(url?: string): boolean {

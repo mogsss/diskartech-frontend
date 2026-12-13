@@ -23,6 +23,10 @@ export function isGenericName(val?: string | null): boolean {
     lower === 'employer' ||
     lower === 'household' ||
     lower === 'household hirer' ||
+    lower === 'business' ||
+    lower === 'business employer' ||
+    lower === 'business owner' ||
+    lower === 'business account' ||
     lower === 'student applicant' ||
     lower === 'student' ||
     lower === 'user' ||
@@ -296,6 +300,27 @@ export async function getOwnerParticipantFromStorage(): Promise<{
   }
 
   return { owner_user_id, owner_role, owner_name, owner_avatar };
+}
+
+export async function getParticipantNameFromStorage(userId: string): Promise<string> {
+  const expectedId = String(userId).trim();
+  if (!expectedId || expectedId === 'unknown') return '';
+
+  try {
+    const [student, owner] = await Promise.all([
+      getStudentParticipantFromStorage(),
+      getOwnerParticipantFromStorage(),
+    ]);
+    if (String(student.student_user_id) === expectedId && !isGenericName(student.student_name)) {
+      return student.student_name;
+    }
+    if (String(owner.owner_user_id) === expectedId && !isGenericName(owner.owner_name)) {
+      return owner.owner_name;
+    }
+  } catch {
+    /* Keep the Firestore participant name as a fallback. */
+  }
+  return '';
 }
 
 export function formatChatListTime(value: unknown): string {
