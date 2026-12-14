@@ -33,9 +33,11 @@ import {
   clearChatConversation,
   formatChatListTime,
   getLoggedInUserId,
+  getLoggedInRole,
   getMessageCreatedAt,
   getMessageSenderId,
   getOtherParticipant,
+  isGenericName,
   getTimestampMs,
   markChatAsRead,
   normalizeChatFields,
@@ -43,6 +45,7 @@ import {
 } from '@/utils/chat';
 import { setActiveChatScreen } from '@/utils/notifications';
 import { useDarkMode } from '@/hooks/useDarkMode';
+import { useToast } from '@/hooks/useToast';
 import ChatAttachmentBubble from '@/components/chat/ChatAttachmentBubble';
 import { useChatAttachments } from '@/hooks/useChatAttachments';
 import { ChatAttachmentUploadError, formatAttachmentSize, normalizeChatAttachment, sanitizeChatText } from '@/utils/chatAttachments';
@@ -52,6 +55,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function ChatScreen() {
   const { colors, isDark } = useDarkMode();
+  const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams();
   const conversationId = Array.isArray(id) ? id[0] : (id || '');
@@ -122,6 +126,7 @@ export default function ChatScreen() {
     onPrimaryPress: () => void;
     secondaryButtonText?: string;
     onSecondaryPress?: () => void;
+    buttonLayout?: 'stacked' | 'row';
   }>({
     visible: false,
     title: '',
@@ -187,7 +192,7 @@ export default function ChatScreen() {
         setChatUser((prev) => ({
           ...prev,
           id: other.id,
-          name: other.name,
+          name: isGenericName(other.name) ? prev.name : other.name,
           avatar: other.avatar,
           online: true,
           isVerified: isVerifiedDoc || prev.isVerified,
@@ -221,7 +226,7 @@ export default function ChatScreen() {
           setChatUser((prev) => ({
             ...prev,
             isVerified: verified,
-            name: liveName || prev.name,
+            name: liveName && !isGenericName(liveName) ? liveName : prev.name,
             avatar: avatarUrl || prev.avatar,
           }));
         }
@@ -439,13 +444,17 @@ export default function ChatScreen() {
             scrollToBottom(!isInitialLoad.current);
           }}
         >
-          {messagesList.map((msg) => (
+          {messagesList.map((msg) => {
+            const isPhoto = msg.attachment?.kind === 'image';
+            const photoOnly = isPhoto && !msg.text;
+            return (
             <View
               key={msg.id}
               style={{
                 maxWidth: '80%',
-                padding: 16,
+                padding: isPhoto ? 0 : 16,
                 borderRadius: 16,
+                overflow: isPhoto ? 'hidden' : 'visible',
                 marginBottom: 10,
                 alignSelf: msg.sender === 'me' ? 'flex-end' : 'flex-start',
                 borderBottomRightRadius: msg.sender === 'me' ? 4 : 16,
@@ -460,6 +469,8 @@ export default function ChatScreen() {
                 style={{
                   fontSize: 14,
                   lineHeight: 20,
+                  paddingHorizontal: isPhoto ? 12 : 0,
+                  paddingTop: isPhoto ? 10 : 0,
                   color: msg.sender === 'me' ? '#FFFFFF' : colors.text,
                 }}
               >
@@ -470,13 +481,23 @@ export default function ChatScreen() {
                   fontSize: 11,
                   marginTop: 4,
                   textAlign: 'right',
-                  color: msg.sender === 'me' ? 'rgba(255, 255, 255, 0.75)' : colors.textSecondary,
+                  color: photoOnly ? '#FFFFFF' : msg.sender === 'me' ? 'rgba(255, 255, 255, 0.75)' : colors.textSecondary,
+                  ...(photoOnly ? {
+                    position: 'absolute',
+                    right: 8,
+                    bottom: 8,
+                    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                    borderRadius: 8,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                  } : isPhoto ? { paddingHorizontal: 12, paddingBottom: 10 } : {}),
                 }}
               >
                 {msg.timestamp}
               </Text>
             </View>
-          ))}
+            );
+          })}
         </ScrollView>
 
         {attachmentMenu && (
@@ -573,40 +594,35 @@ export default function ChatScreen() {
             setOptionsModalVisible(false);
             setNotification({
               visible: true,
-              title: 'Clear Chat',
-              message: 'Sigurado ka ba na nais mong burahin ang mga mensahe sa iyong account? Hindi ito mabubura sa iyong kausap.',
+              title: 'Delete Conversation',
+              message: 'Are you sure you want to delete for you this Conversation?',
               iconName: 'delete-outline',
               iconColor: '#DC2626',
               iconBgColor: 'bg-red-50',
-              primaryButtonText: 'Oo, Burahin',
-              secondaryButtonText: 'Kanselahin',
+              primaryButtonText: 'Delete',
+              secondaryButtonText: 'Cancel',
+              buttonLayout: 'row',
               onSecondaryPress: closeNotification,
               onPrimaryPress: async () => {
                 closeNotification();
                 try {
                   await clearChatConversation(conversationId, currentUserId);
                   setMessagesList([]);
-                  setNotification({
-                    visible: true,
-                    title: 'Chat Cleared',
-                    message: 'Matagumpay na nabura ang mga mensahe sa iyong account.',
-                    iconName: 'check-circle',
-                    iconColor: '#16A34A',
-                    iconBgColor: 'bg-emerald-50',
-                    primaryButtonText: 'OK',
-                    onPrimaryPress: closeNotification,
+                  showToast({
+                    type: 'success',
+                    title: 'Chat cleared',
+                    message: 'The messages have been deleted from your account.',
                   });
+                  const role = await getLoggedInRole();
+                  if (role === 'student') router.dismissTo('/students/(tabs)/messages');
+                  else if (role === 'employer' || role === 'household') router.dismissTo('/employer/(tabs)/messages');
+                  else router.back();
                 } catch (err) {
                   console.error('Error clearing chat:', err);
-                  setNotification({
-                    visible: true,
-                    title: 'Error',
-                    message: 'Hindi nabura ang chat. Pakisubukang muli.',
-                    iconName: 'error-outline',
-                    iconColor: '#DC2626',
-                    iconBgColor: 'bg-red-50',
-                    primaryButtonText: 'OK',
-                    onPrimaryPress: closeNotification,
+                  showToast({
+                    type: 'error',
+                    title: 'Could not clear chat',
+                    message: 'Could not clear the chat. Please try again.',
                   });
                 }
               },
@@ -661,6 +677,7 @@ export default function ChatScreen() {
           onPrimaryPress={notification.onPrimaryPress}
           secondaryButtonText={notification.secondaryButtonText}
           onSecondaryPress={notification.onSecondaryPress}
+          buttonLayout={notification.buttonLayout}
         />
       </View>
     </View>

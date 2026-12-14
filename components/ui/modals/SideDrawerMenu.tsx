@@ -20,8 +20,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Avatar from '@/components/ui/Avatar';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import { useDarkMode } from '@/hooks/useDarkMode';
+import { useToast } from '@/hooks/useToast';
 import { Colors } from '@/constants/colors';
-import { STARTUP_CONSENT_KEY } from '@/utils/startupConsent';
+import { clearStorageForLogout } from '@/utils/logoutStorage';
 
 const normalizeRoute = (route: string) =>
   route.split(/[?#]/)[0].replace(/\/\([^/]+\)/g, '').replace(/\/+$/, '') || '/';
@@ -53,6 +54,7 @@ export default function SideDrawerMenu({
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { colors, isDark, toggleDarkMode } = useDarkMode();
+  const { showToast } = useToast();
 
   const [modalVisible, setModalVisible] = useState(visible);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
@@ -136,8 +138,8 @@ export default function SideDrawerMenu({
         onLogout();
       } else {
         try {
-          const keys = await AsyncStorage.getAllKeys();
-          await AsyncStorage.multiRemove(keys.filter((key) => key !== STARTUP_CONSENT_KEY));
+          await clearStorageForLogout(AsyncStorage);
+          showToast({ type: 'success', title: 'Logged out', message: 'You have been logged out successfully.' });
         } catch (error) {
           console.error('Error clearing storage on logout:', error);
         }
