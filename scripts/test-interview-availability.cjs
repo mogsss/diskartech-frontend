@@ -128,15 +128,23 @@ test('editing closes exactly at the scheduled start for online and walk-in inter
   assert.equal(utils.canEditInterview({ starts_at: 'invalid', ended_at: null }, start), false);
 });
 
-test('hiring unlocks exactly at interview start for online and walk-in, even after a call ends', () => {
+test('online hiring unlocks exactly 60 seconds after ending the interview', () => {
   const start = Date.parse('2026-10-11T09:30:00Z');
-  for (const active of [true, false]) {
-    const call = { active, starts_at: '2026-10-11T17:30:00+08:00', ended_at: null };
-    assert.equal(utils.canHireAfterInterview(call, start - 1), false);
-    assert.equal(utils.canHireAfterInterview(call, start), true);
-    assert.equal(utils.canHireAfterInterview({ ...call, ended_at: '2026-10-11T10:00:00Z' }, start + 3600000), true);
-    assert.equal(utils.canHireAfterInterview({ ...call, ended_at: '2026-10-11T08:00:00Z' }, start - 1), false, 'An ended flag cannot bypass the start time');
-  }
+  const call = { active: true, starts_at: '2026-10-11T17:30:00+08:00', ended_at: null };
+  assert.equal(utils.canHireAfterInterview(call, start), false);
+  assert.equal(utils.canHireAfterInterview(call, start + 3600000), false, 'A running call never unlocks hiring');
+  const endedAt = Date.parse('2026-10-11T10:00:00Z');
+  const ended = { ...call, ended_at: '2026-10-11T10:00:00Z' };
+  assert.equal(utils.canHireAfterInterview(ended, endedAt + 59999), false);
+  assert.equal(utils.canHireAfterInterview(ended, endedAt + 60000), true);
+  assert.equal(utils.canHireAfterInterview({ ...ended, ended_at: 'invalid' }, endedAt + 60000), false);
+});
+
+test('walk-in hiring unlocks at the scheduled start and rejects invalid schedules', () => {
+  const start = Date.parse('2026-10-11T09:30:00Z');
+  const call = { active: false, starts_at: '2026-10-11T17:30:00+08:00', ended_at: null };
+  assert.equal(utils.canHireAfterInterview(call, start - 1), false);
+  assert.equal(utils.canHireAfterInterview(call, start), true);
   assert.equal(utils.canHireAfterInterview(null, start), false);
   assert.equal(utils.canHireAfterInterview({ starts_at: null }, start), false);
   assert.equal(utils.canHireAfterInterview({ starts_at: 'invalid' }, start), false);

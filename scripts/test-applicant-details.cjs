@@ -392,6 +392,9 @@ test('future interviews block opening and submitting Hire until availability unl
   assert.equal(app.requests.length, requestsBeforeHire);
   app.state.interviewAvailability = { canHire: true, hireMessage: 'Ready to review the hire.' };
   app.current.actions.openHire();
+  assert.equal(app.current.actions.hireVisible, false, 'Interview hires require confirmation before opening the contract');
+  assert.equal(app.current.actions.notification.primaryButtonText, 'Review contract');
+  await app.current.actions.notification.onPrimaryPress();
   assert.equal(app.current.actions.hireVisible, true);
   await app.current.actions.hire({ start_date: '2026-12-28', work_schedule: 'Mon', agreed_rate: '200' });
   assert.equal(app.current.details.application.status, 'accepted');

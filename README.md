@@ -95,3 +95,11 @@ npm run lint
 
 Built with ❤️ for working students.
 
+# Local development
+
+Use the `development` Git branch for editing. After pulling changes, run `npm ci`, then `npm run dev` and open the development APK using the current Metro QR code. Keep Metro running for Fast Refresh.
+
+The Android development APK is built with `eas build --platform android --profile development`. Install a new development APK when native dependencies or config plugins change. Changes to JavaScript, TypeScript and styles normally need only Fast Refresh.
+
+The `development` EAS profile uses the development channel and environment. The hosted preview remains on its existing preview profile/channel. Running Metro or editing the development branch does not publish an update to preview.
+
