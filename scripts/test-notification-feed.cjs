@@ -161,3 +161,23 @@ test('ambiguous or older resubmissions stay separate', () => {
   assert.equal(mergeNotificationSources([applicant, resubmitted], [legacyApplicant]).length, 3);
   assert.equal(mergeNotificationSources([{ ...applicant, timestampMs: 1 }], [legacyApplicant]).length, 2);
 });
+
+
+test('completed verification summaries stay after actual activity even with a newer profile date', () => {
+  const summary = { id: 'student_verification_status', type: 'verification', title: 'Student Account Verified', isStatusSummary: true, read: true, timestampMs: 1000 };
+  const job = { id: 'job', type: 'new_job', timestampMs: 200, read: true };
+  const application = { id: 'application', type: 'application', timestampMs: 100, read: false };
+  const feed = mergeNotificationSources([summary], [application, job]);
+  assert.deepEqual(feed.map(item => item.id), ['job', 'application', 'student_verification_status']);
+  assert.equal(feed[2].timestampMs, 1000, 'Do not invent an older verification date');
+});
+
+test('pending, rejected and actual live verification alerts retain newest-first priority', () => {
+  const summary = { id: 'verification_status', type: 'verification', title: 'Account Verified', isStatusSummary: true, read: true, timestampMs: 1000 };
+  for (const title of ['Verification Pending', 'Verification Rejected', 'Account Verified']) {
+    const alert = { id: 'live', type: 'verification', title, timestampMs: 400, read: true, firestoreDocId: 'live' };
+    const feed = mergeNotificationSources([summary, { id: 'job', type: 'new_job', timestampMs: 200 }], [alert]);
+    assert.equal(feed[0].id, 'live');
+    assert.equal(feed.at(-1).id, 'verification_status');
+  }
+});

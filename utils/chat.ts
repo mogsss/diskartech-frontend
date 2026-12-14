@@ -27,6 +27,7 @@ import {
   sanitizeStudentAvatar,
   isOwnerSideRole,
   resolveOwnerFromJob,
+  getParticipantNameFromStorage,
 } from './chatHelpers';
 import { getRecipientPushToken, sendRemotePushNotification } from './notifications';
 
@@ -536,7 +537,7 @@ export async function sendChatMessage(params: {
 
   const chatDocRef = doc(db, CHATS_COLLECTION, chatId);
 
-  if (!senderName || !receiverId) {
+  if (!senderName || isGenericName(senderName) || !receiverId) {
     try {
       const snap = await getDoc(chatDocRef);
       if (snap.exists()) {
@@ -545,13 +546,34 @@ export async function sendChatMessage(params: {
         if (!receiverId) receiverId = other.id;
         if (!receiverName) receiverName = other.name;
 
-        const isSender = String(chat.sender_id) === String(senderId);
-        if (!senderName) senderName = isSender ? chat.sender_name : chat.receiver_name;
-        if (!senderAvatar) senderAvatar = isSender ? chat.sender_avatar : chat.receiver_avatar;
+        const isOwnerSender = String(chat.owner_user_id) === String(senderId);
+        const isStudentSender = String(chat.student_user_id) === String(senderId);
+        const participantName = isOwnerSender
+          ? chat.owner_name
+          : isStudentSender
+          ? chat.student_name
+          : String(chat.sender_id) === String(senderId)
+          ? chat.sender_name
+          : chat.receiver_name;
+        if (!senderName || isGenericName(senderName)) senderName = participantName || '';
+        if (!senderAvatar) {
+          senderAvatar = (isOwnerSender
+            ? chat.owner_avatar_url
+            : isStudentSender
+            ? chat.student_avatar_url
+            : String(chat.sender_id) === String(senderId)
+            ? chat.sender_avatar
+            : chat.receiver_avatar) || '';
+        }
       }
     } catch {
       /* ignore */
     }
+  }
+
+  if (!senderName || isGenericName(senderName)) {
+    const storedName = await getParticipantNameFromStorage(String(senderId));
+    if (storedName) senderName = storedName;
   }
 
   const messageRef = params.messageId ? doc(db, CHATS_COLLECTION, chatId, 'messages', params.messageId) : doc(collection(db, CHATS_COLLECTION, chatId, 'messages'));
@@ -575,12 +597,9 @@ export async function sendChatMessage(params: {
     participant_ids: [String(senderId), String(receiverId)].filter(Boolean),
   };
 
-  if (senderName) updateData.sender_name = senderName;
-  if (senderAvatar) updateData.sender_avatar = senderAvatar;
+  // Keep the chat document's legacy sender/receiver names tied to their original
+  // participants. They are not message-author fields and must not flip per message.
   if (receiverId) {
-    updateData.receiver_id = receiverId;
-    if (receiverName) updateData.receiver_name = receiverName;
-    if (params.receiverAvatar) updateData.receiver_avatar = params.receiverAvatar;
     updateData.unread_user_ids = [receiverId];
     updateData[`last_message_for_${receiverId}`] = preview;
     updateData[`last_message_at_for_${receiverId}`] = serverTimestamp();

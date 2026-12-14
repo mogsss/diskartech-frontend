@@ -1,3 +1,5 @@
+import { useToast } from '@/hooks/useToast';
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -48,6 +50,7 @@ import ApplicationStatusCard from '@/components/student/application-details/Appl
 
 export default function StudentApplicationDetailsScreen() {
   const { colors, isDark } = useDarkMode();
+  const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const accentColor = isDark ? colors.accent : '#B91C1C';
@@ -293,15 +296,13 @@ export default function StudentApplicationDetailsScreen() {
       let isMounted = true;
       fetchApplicationDetails(false);
 
-      const pollInterval = setInterval(() => {
-        if (isMounted) {
-          fetchApplicationDetails(true);
-        }
-      }, 3000);
+      const stopRefresh = startApplicationRefresh(() => {
+        if (isMounted) return fetchApplicationDetails(true);
+      }, { applicationId: String(applicationId), applicationNotifications: true });
 
       return () => {
         isMounted = false;
-        clearInterval(pollInterval);
+        stopRefresh();
         setMenuVisible(false);
       };
     }, [applicationId])
@@ -550,19 +551,8 @@ export default function StudentApplicationDetailsScreen() {
           setCancelling(true);
           const response = await api.post(`/student/applications/${application.id}/cancel`);
           if (response.data && response.data.status === 'success') {
-            setNotification({
-              visible: true,
-              title: 'Application Cancelled',
-              message: 'Your application has been successfully cancelled.',
-              iconName: 'check-circle',
-              iconColor: '#16A34A',
-              iconBgColor: 'bg-emerald-50',
-              primaryButtonText: 'Done',
-              onPrimaryPress: () => {
-                closeNotification();
-                fetchApplicationDetails();
-              },
-            });
+            showToast({ type: 'success', title: 'Application Cancelled', message: 'Your application has been successfully cancelled.' });
+            await fetchApplicationDetails(true);
           }
         } catch (error: any) {
           console.error('Error cancelling application:', error);
@@ -601,19 +591,8 @@ export default function StudentApplicationDetailsScreen() {
           setDeleting(true);
           const response = await api.delete(`/student/applications/${application.id}`);
           if (response.data && response.data.status === 'success') {
-            setNotification({
-              visible: true,
-              title: 'Application Deleted',
-              message: 'The application record has been removed.',
-              iconName: 'check-circle',
-              iconColor: '#16A34A',
-              iconBgColor: 'bg-emerald-50',
-              primaryButtonText: 'Done',
-              onPrimaryPress: () => {
-                closeNotification();
-                router.back();
-              },
-            });
+            showToast({ type: 'success', title: 'Application Deleted', message: 'The application record has been removed.' });
+            router.back();
           }
         } catch (error: any) {
           console.error('Error deleting application:', error);
@@ -786,8 +765,7 @@ export default function StudentApplicationDetailsScreen() {
               accessibilityRole="button"
               accessibilityLabel="Back"
               activeOpacity={0.7}
-              className="w-11 h-11 rounded-xl items-center justify-center"
-              style={{ backgroundColor: isDark ? colors.background : '#F1F5F9' }}
+              className="w-11 h-11 items-center justify-center"
             >
               <MaterialIcons name="arrow-back" size={20} color={colors.text} />
             </TouchableOpacity>
@@ -822,7 +800,12 @@ export default function StudentApplicationDetailsScreen() {
           companyName={companyName}
           applicationId={application.id || applicationId || ''}
           appliedAt={application.created_at}
-          updatedAt={application.terminated_at || application.updated_at}
+          updatedAt={application.updated_at}
+          hiredAt={application.hired_at}
+          terminatedAt={application.terminated_at}
+          interviewDate={application.interview_date}
+          interviewTime={application.interview_time}
+          interviewEndedAt={application.interview_ended_at}
           terminationReason={application.termination_reason}
         >
           {(status === 'terminated' || status === 'completed') && (
@@ -872,6 +855,7 @@ export default function StudentApplicationDetailsScreen() {
             startDate={application?.start_date}
             endDate={application?.end_date}
             workSchedule={application?.work_schedule || getCleanDays(job)}
+            scheduleSlots={application?.work_schedule_slots}
             agreedRate={application?.agreed_rate || job?.salary}
             salaryType={job?.salary_type}
             contractTerms={application?.contract_terms}

@@ -1,3 +1,4 @@
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
@@ -72,6 +73,7 @@ export default function OnlineInterviewCallScreen() {
     const controller = new AbortController();
     let busy = false;
     let stopped = false;
+    let stopRefresh = () => {};
     const check = async () => {
       if (busy || stopped || AppState.currentState !== 'active') return;
       busy = true;
@@ -89,7 +91,7 @@ export default function OnlineInterviewCallScreen() {
         const failure = interviewAvailabilityFailure(isAxiosError(cause) ? cause.response?.status : undefined);
         if (failure.stopPolling) {
           stopped = true;
-          clearInterval(polling);
+          stopRefresh();
           setConnection(null);
           setAvailability(null);
           setError(failure.message);
@@ -98,12 +100,11 @@ export default function OnlineInterviewCallScreen() {
       }
       finally { busy = false; }
     };
-    const polling = setInterval(() => void check(), 5000);
-    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void check(); });
-    return () => { controller.abort(); clearInterval(polling); subscription.remove(); };
+    stopRefresh = startApplicationRefresh(check, { applicationId: String(applicationId), topics: ['applications'] });
+    return () => { controller.abort(); stopRefresh(); };
   }, [applicationId, connection, roomName]);
 
-  // Room deletion can trigger the SDK disconnect before the next status poll.
+  // Room deletion can trigger the SDK disconnect before the application event arrives.
   // Refresh once to show the ended state instead of offering a futile retry.
   useEffect(() => {
     if (!error || !availability?.can_join) return;
@@ -137,7 +138,7 @@ export default function OnlineInterviewCallScreen() {
   return <View className="flex-1" style={{ backgroundColor: colors.background }}>
     <SafeStatusBar backgroundColor={colors.background} withSpacer={false} />
     <View className="px-5 pb-3 flex-row items-center gap-3" style={{ paddingTop: insets.top + 8 }}>
-      <TouchableOpacity onPress={back} accessibilityRole="button" accessibilityLabel="Go back" className="w-11 h-11 rounded-2xl border items-center justify-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}><MaterialIcons name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
+      <TouchableOpacity onPress={back} accessibilityRole="button" accessibilityLabel="Go back" className="w-11 h-11 items-center justify-center"><MaterialIcons name="arrow-back" size={22} color={colors.text} /></TouchableOpacity>
       <Text className="text-lg font-bold" style={{ color: colors.text }}>Online interview</Text>
     </View>
     <View className="flex-1 items-center justify-center px-8 gap-4" style={{ paddingBottom: insets.bottom }}>
