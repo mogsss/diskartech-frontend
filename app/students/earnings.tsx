@@ -26,7 +26,8 @@ export default function EarningsScreen() {
       >
         <TouchableOpacity 
           onPress={() => router.back()} 
-          className="w-10 h-10 items-center justify-center mr-4"
+          className="w-10 h-10 rounded-full items-center justify-center mr-4"
+          style={{ backgroundColor: isDark ? colors.background : '#F1F5F9' }}
         >
           <MaterialIcons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>

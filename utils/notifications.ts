@@ -264,13 +264,6 @@ async function syncPushToken(userId: string | number): Promise<PushTokenSyncResu
       return 'sync-failed';
     }
 
-    // Registered devices receive admin announcements through the backend queue.
-    try { await api.post('/push-devices', { token }); }
-    catch {
-      console.warn('Unable to register this device for announcement alerts.');
-      return 'sync-failed';
-    }
-
     // 3. I-sync din sa Laravel backend API para sa students table (kung student)
     try {
       await api.post('/student/update-push-token', { expo_push_token: token });
@@ -304,8 +297,6 @@ export function setPushNotificationsEnabled(userId: string | number, enabled: bo
         return result;
       }
 
-      const announcementToken = await AsyncStorage.getItem('expo_push_token');
-      if (isExpoPushToken(announcementToken)) await api.delete('/push-devices', { data: { token: announcementToken } });
       await setDoc(doc(db, 'user_push_tokens', id), {
         user_id: id,
         notifications_enabled: false,
@@ -327,18 +318,13 @@ export function setPushNotificationsEnabled(userId: string | number, enabled: bo
 /**
  * Alisin ang push token kapag nag-logout para hindi makatanggap ng notification ng ibang tao.
  */
-export async function clearPushToken(userId: string | number, options: { clearLocalToken?: boolean } = {}): Promise<void> {
+export async function clearPushToken(userId: string | number): Promise<void> {
   return queuePushTokenChange(async () => {
     try {
       const id = String(userId).trim();
       if (!id || id === 'unknown') return;
-      const announcementToken = await AsyncStorage.getItem('expo_push_token');
-      if (isExpoPushToken(announcementToken)) {
-        try { await api.delete('/push-devices', { data: { token: announcementToken } }); }
-        catch { console.warn('Could not unregister announcement device; logout will clear it.'); }
-      }
       await deleteDoc(doc(db, 'user_push_tokens', id));
-      if (options.clearLocalToken !== false) await AsyncStorage.removeItem('expo_push_token');
+      await AsyncStorage.removeItem('expo_push_token');
     } catch (e) {
       console.warn('Error clearing push token on logout:', e);
     }
@@ -556,6 +542,14 @@ export function subscribeToIncomingChatNotifications(
           if (lastSeenMessagePerChat[chatId] === lastMessage) return;
           lastSeenMessagePerChat[chatId] = lastMessage;
 
+          // I-resolve ang pangalan ng nagpadala
+          const isSender = String(raw.sender_id) === myId;
+          const senderName =
+            (isSender ? raw.receiver_name : raw.sender_name) ||
+            raw.owner_name ||
+            raw.student_name ||
+            'DiskarTech User';
+
           if (onNotificationTriggered) {
             onNotificationTriggered(chatId);
           }
@@ -659,8 +653,6 @@ export function subscribeToAppNotifications(
       snapshot.docChanges().forEach(async (change) => {
         if (change.type === 'added') {
           const raw = change.doc.data();
-          // Internal account dismissal records are never user-facing alerts.
-          if (raw.type === 'notification_dismissal') return;
           if (onNotificationTriggered) {
             onNotificationTriggered(raw);
           }

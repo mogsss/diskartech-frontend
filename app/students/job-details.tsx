@@ -1,7 +1,6 @@
-import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ScrollView,
   Text,
@@ -26,19 +25,13 @@ import {
 } from '@/utils/chat';
 import { sendAppNotification } from '@/utils/notifications';
 import { getCreatedApplicationId } from '@/utils/notificationFeed';
-import { getAppliedJobIds } from '@/utils/jobApplications';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { useToast } from '@/hooks/useToast';
 import { getSalaryLabel, getSalaryUnit } from '@/utils/jobRate';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ApplicationSection from '@/components/student/application-details/ApplicationSection';
-import WeeklyScheduleSummary from '@/components/schedule/WeeklyScheduleSummary';
-import ScheduleMatchNotice from '@/components/schedule/ScheduleMatchNotice';
-import { ScheduleSlot } from '@/utils/weeklySchedule';
 
 export default function JobDetailsScreen() {
   const { colors, isDark } = useDarkMode();
-  const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams();
   const [job, setJob] = useState<any>(null);
@@ -47,14 +40,6 @@ export default function JobDetailsScreen() {
   const [isApplied, setIsApplied] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const [hasReported, setHasReported] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const applyingRef = useRef(false);
-  const scrollRef = useRef<ScrollView>(null);
-  const scheduleY = useRef(0);
-  const [scheduleReview, setScheduleReview] = useState<{
-    required_slots: ScheduleSlot[];
-    availability_slots: ScheduleSlot[];
-  } | null>(null);
 
   const [notification, setNotification] = useState<{
     visible: boolean;
@@ -67,7 +52,6 @@ export default function JobDetailsScreen() {
     onPrimaryPress: () => void;
     secondaryButtonText?: string;
     onSecondaryPress?: () => void;
-    onBackdropPress?: () => void;
   }>({
     visible: false,
     title: '',
@@ -102,7 +86,6 @@ export default function JobDetailsScreen() {
   useFocusEffect(
     useCallback(() => {
       let isMounted = true;
-      setScheduleReview(null);
 
       const fetchJobDetails = async (isBackground = false) => {
         if (!id) return;
@@ -137,7 +120,9 @@ export default function JobDetailsScreen() {
           // I-check kung na-applyan na ang trabaho
           const appResponse = await api.get('/student/applications');
           if (isMounted && appResponse.data && appResponse.data.status === 'success') {
-            const hasApplied = getAppliedJobIds(appResponse.data.applications || []).has(String(id));
+            const hasApplied = (appResponse.data.applications || []).some(
+              (a: any) => (a.job_id || a.job?.id)?.toString() === id?.toString()
+            );
             setIsApplied((prev) => (prev !== hasApplied ? hasApplied : prev));
           }
         } catch (error) {
@@ -151,13 +136,13 @@ export default function JobDetailsScreen() {
 
       fetchJobDetails(false);
 
-      const stopRefresh = startApplicationRefresh(() => {
-        if (isMounted) return fetchJobDetails(true);
-      }, { topics: ['jobs', 'applications', 'profile'] });
+      const pollInterval = setInterval(() => {
+        if (isMounted) fetchJobDetails(true);
+      }, 15000);
 
       return () => {
         isMounted = false;
-        stopRefresh();
+        clearInterval(pollInterval);
       };
     }, [id])
   );
@@ -168,19 +153,30 @@ export default function JobDetailsScreen() {
       if (response.data && response.data.status === 'success') {
         const nextState = !isBookmarked;
         setIsBookmarked(nextState);
-        showToast({
-          type: 'success',
-          title: nextState ? 'Job saved' : 'Job removed',
+        setNotification({
+          visible: true,
+          title: nextState ? 'Job Saved' : 'Job Unsaved',
           message:
             response.data.message ||
             (nextState ? 'Job added to your saved bookmarks.' : 'Job removed from your saved bookmarks.'),
+          iconName: nextState ? 'bookmark' : 'bookmark-border',
+          iconColor: '#DC2626',
+          iconBgColor: 'bg-red-50',
+          primaryButtonText: 'OK',
+          onPrimaryPress: closeNotification,
         });
       }
     } catch (error: any) {
       console.error('Error toggling bookmark:', error);
-      showToast({
-        type: 'error',
+      setNotification({
+        visible: true,
+        title: 'Notice',
         message: 'Unable to save job at this time.',
+        iconName: 'error-outline',
+        iconColor: '#DC2626',
+        iconBgColor: 'bg-red-50',
+        primaryButtonText: 'OK',
+        onPrimaryPress: closeNotification,
       });
     }
   };
@@ -266,10 +262,7 @@ export default function JobDetailsScreen() {
 
   const initials = getInitials(companyName);
 
-  const handleApplyJob = async (acknowledgeScheduleWarning = false) => {
-    if (applyingRef.current || isApplied) return;
-    applyingRef.current = true;
-    setApplying(true);
+  const handleApplyJob = async () => {
     try {
       let isStudentVerified = false;
       try {
@@ -313,7 +306,6 @@ export default function JobDetailsScreen() {
 
       const response = await api.post('/student/apply-job', {
         job_id: job.id,
-        acknowledge_schedule_warning: acknowledgeScheduleWarning,
       });
 
       if (response.data && response.data.status === 'success') {
@@ -357,52 +349,28 @@ export default function JobDetailsScreen() {
         }
       }
     } catch (error: any) {
-      if (error.response?.status === 409 && error.response?.data?.requires_schedule_confirmation === true) {
-        const data = error.response.data;
-        setScheduleReview(data.schedule_review);
-        setNotification({
-          visible: true,
-          title: 'Review your schedule',
-          message: data.message,
-          iconName: 'event-busy',
-          onBackdropPress: closeNotification,
-          iconColor: '#DC2626',
-          iconBgColor: 'bg-red-50',
-          primaryButtonText: 'Review schedule',
-          onPrimaryPress: () => {
-            closeNotification();
-            scrollRef.current?.scrollTo({ y: Math.max(0, scheduleY.current - 12), animated: true });
-          },
-          secondaryButtonText: 'Continue anyway',
-          onSecondaryPress: () => {
-            closeNotification();
-            void handleApplyJob(true);
-          },
-        });
-        return;
-      }
       if (
         error.response?.status === 403 ||
         error.response?.data?.needs_verification ||
         (error.response?.data?.message &&
           error.response.data.message.toLowerCase().includes('verify'))
       ) {
-        const actionRestricted = error.response?.data?.action_restricted === true;
         setNotification({
           visible: true,
-          title: actionRestricted ? 'Account Restricted' : 'Verification Required',
+          title: 'Verification Required',
           message:
-            error.response?.data?.message,
-          iconName: actionRestricted ? 'block' : 'verified-user',
+            error.response?.data?.message ||
+            'Please verify your account first before applying for jobs. Upload your required documents in your Verification Status.',
+          iconName: 'verified-user',
           iconColor: '#DC2626',
           iconBgColor: 'bg-red-50',
-          primaryButtonText: actionRestricted ? 'Got it' : 'Verify Account',
+          primaryButtonText: 'Verify Account',
           onPrimaryPress: () => {
             closeNotification();
-            if (!actionRestricted) router.push('/students/verification-status');
+            router.push('/students/verification-status');
           },
-          secondaryButtonText: actionRestricted ? undefined : 'Cancel',
-          onSecondaryPress: actionRestricted ? undefined : closeNotification,
+          secondaryButtonText: 'Cancel',
+          onSecondaryPress: closeNotification,
         });
         return;
       }
@@ -419,9 +387,6 @@ export default function JobDetailsScreen() {
         primaryButtonText: 'OK',
         onPrimaryPress: closeNotification,
       });
-    } finally {
-      applyingRef.current = false;
-      setApplying(false);
     }
   };
 
@@ -470,7 +435,8 @@ export default function JobDetailsScreen() {
               accessibilityRole="button"
               accessibilityLabel="Back"
               activeOpacity={0.7}
-              className="w-11 h-11 items-center justify-center"
+              className="w-11 h-11 rounded-xl items-center justify-center"
+              style={{ backgroundColor: isDark ? colors.background : '#F1F5F9' }}
             >
               <MaterialIcons name="arrow-back" size={20} color={colors.text} />
             </TouchableOpacity>
@@ -503,14 +469,13 @@ export default function JobDetailsScreen() {
       </View>
 
       <ScrollView
-        ref={scrollRef}
         className="flex-1"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ padding: 20, paddingBottom: 8 }}
       >
         <View className="rounded-2xl border p-4 mb-4" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-          <View className="self-end px-2.5 py-1.5 rounded-lg mb-3" style={{ maxWidth: '100%', backgroundColor: isDark ? colors.background : '#F1F5F9' }}>
-            <Text className="text-[11px] font-medium text-right" style={{ color: colors.textSecondary }}>{job.category || 'General'}</Text>
+          <View className="self-start px-2.5 py-1.5 rounded-lg mb-3" style={{ maxWidth: '100%', backgroundColor: isDark ? colors.background : '#F1F5F9' }}>
+            <Text className="text-[11px] font-medium" style={{ color: colors.textSecondary }}>{job.category || 'General'}</Text>
           </View>
           <Text className="text-2xl font-bold tracking-tight leading-8 mb-4" style={{ color: colors.text }}>{job.title}</Text>
           <View className="flex-row items-center gap-3 mb-4">
@@ -546,13 +511,7 @@ export default function JobDetailsScreen() {
           </View>
         </View>
 
-        <View onLayout={(event) => { scheduleY.current = event.nativeEvent.layout.y; }}>
         <ApplicationSection title="Work schedule" icon="calendar-today">
-          {job.schedule_match && <View className="items-end mb-4">
-            <ScheduleMatchNotice match={job.schedule_match} compact />
-          </View>}
-          {scheduleReview && <Text className="text-xs font-semibold mb-3" style={{ color: colors.textSecondary }}>Job hours</Text>}
-          {(scheduleReview?.required_slots ?? job.schedule_slots)?.length ? <WeeklyScheduleSummary slots={scheduleReview?.required_slots ?? job.schedule_slots} /> : <>
           <View className="mb-3">
             <Text className="text-[11px] mb-1" style={{ color: colors.textSecondary }}>Work days</Text>
             <Text className="text-sm font-medium leading-5" style={{ color: colors.text }}>{workDays}</Text>
@@ -561,18 +520,7 @@ export default function JobDetailsScreen() {
             <Text className="text-[11px] mb-1" style={{ color: colors.textSecondary }}>Time slot</Text>
             <Text className="text-sm font-medium leading-5" style={{ color: colors.text }}>{job.time_slot || 'Not specified'}</Text>
           </View>
-          </>}
-          {scheduleReview && <View className="border-t pt-4 mt-4" style={{ borderColor: colors.border }}>
-            <Text className="text-xs font-semibold mb-3" style={{ color: colors.textSecondary }}>Your saved availability</Text>
-            {scheduleReview.availability_slots.length
-              ? <WeeklyScheduleSummary slots={scheduleReview.availability_slots} />
-              : <Text className="text-sm leading-5" style={{ color: colors.textSecondary }}>No availability saved yet.</Text>}
-            <TouchableOpacity onPress={() => router.push('/students/(tabs)/profile')} accessibilityRole="button" className="self-start py-3 mt-1">
-              <Text className="text-sm font-semibold" style={{ color: accentColor }}>Edit availability in Profile</Text>
-            </TouchableOpacity>
-          </View>}
         </ApplicationSection>
-        </View>
         {(skills.length > 0 || requirements.length > 0) && (
           <ApplicationSection title="Skills & requirements" icon="checklist">
             {skills.length > 0 && (
@@ -628,17 +576,15 @@ export default function JobDetailsScreen() {
             </View>
           ) : (
             <TouchableOpacity
-              onPress={() => handleApplyJob()}
-              disabled={applying}
-              accessibilityState={{ disabled: applying, busy: applying }}
+              onPress={handleApplyJob}
               accessibilityRole="button"
               accessibilityLabel="Apply now"
               activeOpacity={0.8}
               className="flex-row items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-red-600"
               style={{ flex: 1.4, minHeight: 48 }}
             >
-              <Text className="text-sm font-semibold text-white">{applying ? 'Applying…' : 'Apply now'}</Text>
-              {applying ? <ActivityIndicator size="small" color="#FFFFFF" /> : <MaterialIcons name="arrow-forward" size={18} color="#FFFFFF" />}
+              <Text className="text-sm font-semibold text-white">Apply now</Text>
+              <MaterialIcons name="arrow-forward" size={18} color="#FFFFFF" />
             </TouchableOpacity>
           )}
         </View>
@@ -765,8 +711,6 @@ export default function JobDetailsScreen() {
         onPrimaryPress={notification.onPrimaryPress}
         secondaryButtonText={notification.secondaryButtonText}
         onSecondaryPress={notification.onSecondaryPress}
-        onRequestClose={closeNotification}
-        onBackdropPress={notification.onBackdropPress}
       />
     </View>
   );

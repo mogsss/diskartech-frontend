@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  BackHandler,
+  Modal,
   View,
   Text,
   TextInput,
@@ -9,9 +9,8 @@ import {
   ActivityIndicator,
   Keyboard,
   Platform,
-  StyleSheet,
+  Dimensions,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import api from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -42,7 +41,6 @@ export default function SupportAiModal({
   onClose,
 }: SupportAiModalProps) {
   const { colors, isDark } = useDarkMode();
-  const insets = useSafeAreaInsets();
   const markdownStyles = {
     body: { color: colors.text, fontFamily: 'Poppins-Regular', fontSize: 12, lineHeight: 18 },
     strong: { fontFamily: 'Poppins-Bold', fontWeight: '700' as const },
@@ -80,6 +78,14 @@ export default function SupportAiModal({
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
 
+  const screenHeight = Dimensions.get('window').height;
+
+  // Preserve the original 90% tall height by default, and adapt seamlessly when keyboard opens
+  const cardHeight =
+    keyboardHeight > 0
+      ? Math.max(280, screenHeight - keyboardHeight - (Platform.OS === 'android' ? 52 : 44))
+      : Math.round(screenHeight * 0.90);
+
   useEffect(() => {
     if (visible) {
       setTimeout(() => {
@@ -88,8 +94,7 @@ export default function SupportAiModal({
     }
   }, [visible, messages]);
 
-  // Match app/chat.tsx: reserve keyboard space at the root, and apply the bottom
-  // safe-area inset once at the composer instead of padding the entire chat twice.
+  // Track keyboard height directly for 100% reliable positioning on Android & iOS inside Modals
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -116,15 +121,6 @@ export default function SupportAiModal({
     setKeyboardHeight(0);
     onClose();
   };
-
-  useEffect(() => {
-    if (!visible) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      Keyboard.dismiss(); setKeyboardHeight(0); onClose();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [visible, onClose]);
 
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();
@@ -188,28 +184,63 @@ export default function SupportAiModal({
     setMessages([getInitialMessage()]);
   };
 
-  if (!visible) return null;
-
   return (
-    <View
-      testID="dara-chat-overlay"
-      accessibilityViewIsModal
-      style={{
-        ...StyleSheet.absoluteFillObject, zIndex: 80, backgroundColor: colors.surface,
-        paddingBottom: keyboardHeight > 0 ? keyboardHeight + (Platform.OS === 'android' ? 14 : 4) : 0,
-      }}
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent={true}
+      onRequestClose={handleClose}
+      statusBarTranslucent={true}
     >
-      <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: 'rgba(0, 0, 0, 0.6)',
+          justifyContent: 'flex-end',
+          paddingBottom: keyboardHeight > 0 ? keyboardHeight + (Platform.OS === 'android' ? 20 : 0) : 0,
+        }}
+      >
+        {/* Absolute backdrop so it never divides flex height */}
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => {
+            if (keyboardHeight > 0) {
+              Keyboard.dismiss();
+            } else {
+              handleClose();
+            }
+          }}
+          style={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+          }}
+        />
+
+        {/* Modal Card - Full 90% tall by default, dynamically adjusts above keyboard when typing */}
         <View
           style={{
-            flex: 1,
+            height: cardHeight,
             backgroundColor: colors.surface,
+            borderTopLeftRadius: 28,
+            borderTopRightRadius: 28,
             width: '100%',
+            overflow: 'hidden',
+            borderTopWidth: 1,
+            borderLeftWidth: 1,
+            borderRightWidth: 1,
+            borderColor: colors.border,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: -4 },
+            shadowOpacity: 0.2,
+            shadowRadius: 10,
+            elevation: 10,
             flexDirection: 'column',
           }}
         >
           {/* Modal Header */}
-          <SafeAreaView edges={['top']} style={{ backgroundColor: '#DC2626' }}>
           <View
             style={{
               backgroundColor: '#DC2626',
@@ -254,20 +285,16 @@ export default function SupportAiModal({
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleClose}
-                accessibilityRole="button"
-                accessibilityLabel="Close DARA chat"
                 style={{ padding: 8, borderRadius: 20, backgroundColor: 'rgba(255, 255, 255, 0.1)' }}
               >
                 <MaterialIcons name="close" size={20} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
           </View>
-          </SafeAreaView>
 
           {/* Chat Messages Body */}
           <ScrollView
             ref={scrollViewRef}
-            onLayout={() => scrollViewRef.current?.scrollToEnd({ animated: false })}
             style={{ flex: 1, paddingHorizontal: 16, paddingTop: 12, backgroundColor: colors.background }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -394,12 +421,12 @@ export default function SupportAiModal({
 
           {/* Quick Question Chips at the Bottom */}
           {messages.length <= 2 && (
-            <View style={{ paddingBottom: 8, paddingTop: 6, backgroundColor: colors.background }}>
+            <View style={{ paddingHorizontal: 16, paddingBottom: 8, paddingTop: 6, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border }}>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
-                contentContainerStyle={{ gap: 8 }}
+                contentContainerStyle={{ gap: 8, paddingRight: 8 }}
               >
                 {QUICK_SUGGESTIONS.map((suggestion, idx) => (
                   <TouchableOpacity
@@ -426,14 +453,13 @@ export default function SupportAiModal({
 
           {/* Input Bar */}
           <View
-            testID="dara-message-composer"
             style={{
               backgroundColor: colors.surface,
               borderTopWidth: 1,
               borderTopColor: colors.border,
               paddingHorizontal: 16,
               paddingTop: 12,
-              paddingBottom: keyboardHeight > 0 ? 12 : Math.max(insets.bottom, 12),
+              paddingBottom: keyboardHeight > 0 ? 12 : (Platform.OS === 'ios' ? 24 : 16),
             }}
           >
             <View
@@ -482,7 +508,7 @@ export default function SupportAiModal({
             </View>
           </View>
         </View>
-      </SafeAreaView>
-    </View>
+      </View>
+    </Modal>
   );
 }

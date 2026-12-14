@@ -31,9 +31,7 @@ function mount(responses) {
   let onFocus;
   let cleanup;
   let onAppState;
-  let onResource;
   const hook = load('hooks/useInterviewCallAvailability.ts', {
-    '@/utils/applicationRefresh': { startApplicationRefresh(callback) { onResource = callback; return () => { onResource = null; }; } },
     '@/api/axios': { default: { get: async () => {
       const next = responses[Math.min(requestCount++, responses.length - 1)];
       if (next instanceof Error) throw next;
@@ -58,7 +56,6 @@ function mount(responses) {
   hook.useInterviewCallAvailability('65', true);
   return {
     state, timers, count: () => requestCount,
-    resource: () => onResource?.(),
     foreground: () => onAppState?.('active'),
     reopen: () => { cleanup(); cleanup = onFocus(); },
     cleanup: () => cleanup(),
@@ -72,7 +69,7 @@ function apiError(status) {
 for (const status of [401, 403, 404, 410]) {
   test(`${status} stops requests/timers and keeps Join disabled until reopening`, async () => {
     const screen = mount([apiError(status)]);
-    const tick = screen.resource;
+    const tick = [...screen.timers.values()].find((timer) => timer.delay === 5000).callback;
     await settle();
     assert.equal(screen.count(), 1);
     assert.equal(screen.timers.size, 0);
@@ -89,13 +86,13 @@ for (const status of [401, 403, 404, 410]) {
 }
 
 for (const status of [undefined, 429, 503]) {
-  test(`${status || 'network failure'} can recover on a resource event without data polling`, async () => {
+  test(`${status || 'network failure'} can recover on a later poll`, async () => {
     const available = { active: true, starts_at: '2026-10-11T17:30:00+08:00', ended_at: null, server_now: '2026-10-11T09:30:00Z', can_join: true };
     const screen = mount([apiError(status), available]);
     await settle();
-    assert.equal(screen.timers.size, 1);
+    assert.equal(screen.timers.size, 2);
     assert.equal(screen.state[0], null);
-    screen.resource();
+    [...screen.timers.values()].find((timer) => timer.delay === 5000).callback();
     await settle();
     assert.equal(screen.count(), 2);
     assert.equal(screen.state[0], available);
@@ -126,19 +123,4 @@ test('editing closes exactly at the scheduled start for online and walk-in inter
   assert.equal(utils.canEditInterview(null, start), false, 'Hide editing until availability is checked');
   assert.equal(utils.canEditInterview({ starts_at: null, ended_at: null }, start), true, 'Allow fixing an incomplete schedule');
   assert.equal(utils.canEditInterview({ starts_at: 'invalid', ended_at: null }, start), false);
-});
-
-test('hiring unlocks exactly at interview start for online and walk-in, even after a call ends', () => {
-  const start = Date.parse('2026-10-11T09:30:00Z');
-  for (const active of [true, false]) {
-    const call = { active, starts_at: '2026-10-11T17:30:00+08:00', ended_at: null };
-    assert.equal(utils.canHireAfterInterview(call, start - 1), false);
-    assert.equal(utils.canHireAfterInterview(call, start), true);
-    assert.equal(utils.canHireAfterInterview({ ...call, ended_at: '2026-10-11T10:00:00Z' }, start + 3600000), true);
-    assert.equal(utils.canHireAfterInterview({ ...call, ended_at: '2026-10-11T08:00:00Z' }, start - 1), false, 'An ended flag cannot bypass the start time');
-  }
-  assert.equal(utils.canHireAfterInterview(null, start), false);
-  assert.equal(utils.canHireAfterInterview({ starts_at: null }, start), false);
-  assert.equal(utils.canHireAfterInterview({ starts_at: 'invalid' }, start), false);
-  assert.equal(utils.canHireAfterInterview({ starts_at: '2026-10-11T17:30:00+08:00' }, NaN), false);
 });

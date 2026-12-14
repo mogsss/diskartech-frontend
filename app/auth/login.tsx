@@ -269,11 +269,11 @@ export default function LoginScreen() {
       } else if (status === 404 || responseData?.status === 'not_registered') {
         setModalConfig({
           title: 'Account Not Found',
-          message: 'No DiskarTech account is linked to this Google email yet. Would you like to register first?',
+          message: 'Wala pang DiskarTech account na naka-link sa Google email na ito. Gusto mo bang mag-register muna?',
           iconName: 'person-add',
           iconColor: Colors.primary,
           iconBgColor: '#FEF2F2',
-          primaryButtonText: 'Register',
+          primaryButtonText: 'Register as Student',
           onPrimaryPress: () => {
             setModalVisible(false);
             router.push('/auth/student-register');
@@ -283,14 +283,14 @@ export default function LoginScreen() {
         });
         setModalVisible(true);
       } else {
-        const errorMsg = responseData?.message || error.message;
+        const errorMsg = responseData?.message || error.message || 'Hindi nakapasok gamit ang Google.';
         setModalConfig({
           title: 'Google Login Failed',
           message: errorMsg,
           iconName: 'error',
           iconColor: '#DC2626',
           iconBgColor: '#FEF2F2',
-          primaryButtonText: 'Try Again',
+          primaryButtonText: 'Subukan Muli',
           onPrimaryPress: () => setModalVisible(false),
           secondaryButtonText: undefined,
           onSecondaryPress: undefined,
@@ -327,7 +327,8 @@ export default function LoginScreen() {
             {/* Back button */}
             <TouchableOpacity
               onPress={() => router.back()}
-              className="w-10 h-10 items-center justify-center mb-6"
+              style={{ backgroundColor: isDark ? colors.surface : '#F1F5F9' }}
+              className="w-10 h-10 rounded-full items-center justify-center mb-6"
             >
               <MaterialIcons name="arrow-back" size={24} color={colors.text} />
             </TouchableOpacity>
@@ -344,8 +345,8 @@ export default function LoginScreen() {
               <Text className="text-[28px] font-extrabold text-red-600">DiskarTech</Text>
             </View>
 
-            <Text style={{ color: colors.text }} className="text-2xl font-bold mb-1 text-center">Welcome Back!</Text>
-            <Text style={{ color: colors.textSecondary }} className="text-base mb-6 text-center">Login to your account</Text>
+            <Text style={{ color: colors.text }} className="text-2xl font-bold mb-1">Welcome Back!</Text>
+            <Text style={{ color: colors.textSecondary }} className="text-base mb-6">Login to your account</Text>
 
             {/* Form */}
             <View className="gap-2">

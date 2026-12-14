@@ -1,12 +1,9 @@
-import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import Avatar from '@/components/ui/Avatar';
-import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
-import AccountHeaderActions from '@/components/common/AccountHeaderActions';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState, useCallback, useRef } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -22,9 +19,6 @@ import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
 import DrawerMenuButton from '@/components/ui/DrawerMenuButton';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { useToast } from '@/hooks/useToast';
-import { clearStorageForLogout } from '@/utils/logoutStorage';
-import { parseAccountRecord, resolveHirerAccountType, type HirerAccountType } from '@/utils/hirerAccount';
 
 const getFilename = (path?: string | null) => {
   if (!path || typeof path !== 'string') return null;
@@ -44,10 +38,8 @@ const getEmployerPlan = (isSubscribed: unknown, expiresAt: unknown): 'Basic' | '
 
 export default function EmployerProfileScreen() {
   const { colors, isDark } = useDarkMode();
-  const { showToast } = useToast();
   const { type } = useLocalSearchParams<{ type?: string }>();
-  const [accountType, setAccountType] = useState<HirerAccountType | null>(null);
-  const isHousehold = accountType === 'household';
+  const isHousehold = type === 'household';
   const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
   const accentText = isDark ? colors.accent : colors.primary;
   const verifiedColor = isDark ? '#6EE7B7' : '#15803D';
@@ -134,16 +126,13 @@ export default function EmployerProfileScreen() {
       const storedUser = await AsyncStorage.getItem('userData');
       const storedProfile = await AsyncStorage.getItem('userProfile');
 
-      const user = parseAccountRecord(storedUser);
-      const cachedProfile = parseAccountRecord(storedProfile);
-      const cachedType = resolveHirerAccountType(user, cachedProfile, type);
-      if (cachedType) setAccountType(cachedType);
+      const user = storedUser ? JSON.parse(storedUser) : {};
       if (user.email) {
         setProfileData(prev => ({ ...prev, email: user.email }));
       }
 
       if (storedProfile) {
-        const profile = cachedProfile;
+        const profile = JSON.parse(storedProfile);
         setSubscriptionPlan(getEmployerPlan(profile.isSubscribed, profile.subscription_expires_at));
         if (profile.rating !== undefined) setRating(Number(profile.rating));
         if (profile.review_count !== undefined) setReviewCount(Number(profile.review_count));
@@ -152,8 +141,7 @@ export default function EmployerProfileScreen() {
         setIsVerified(verifiedStatus);
         setRejectionReason(reason);
 
-        const cachedHousehold = cachedType === 'household';
-        const actualName = cachedHousehold
+        const actualName = isHousehold
           ? (profile.household_name || profile.name || 'Household')
           : (profile.employer_name || profile.business_name || profile.name || "Business Name");
 
@@ -164,7 +152,7 @@ export default function EmployerProfileScreen() {
         } else if (nameParts.length === 1 && nameParts[0].length >= 2) {
           initials = nameParts[0].substring(0, 2).toUpperCase();
         } else {
-          initials = cachedHousehold ? 'HH' : 'BU';
+          initials = isHousehold ? 'HH' : 'BU';
         }
 
         setAvatarUri(resolveMediaUrl(profile.avatar_url ?? profile.avatar ?? profile.profile_picture));
@@ -199,9 +187,6 @@ export default function EmployerProfileScreen() {
         setReviewCount(apiReviewCount);
 
         if (profile) {
-          const freshType = resolveHirerAccountType(response.data.user, profile) ?? cachedType;
-          if (freshType) setAccountType(freshType);
-          const freshHousehold = freshType === 'household';
           setSubscriptionPlan(getEmployerPlan(profile.isSubscribed, profile.subscription_expires_at));
           profile.rating = apiRating;
           profile.review_count = apiReviewCount;
@@ -210,7 +195,7 @@ export default function EmployerProfileScreen() {
           setIsVerified(verifiedStatus);
           setRejectionReason(reason);
 
-          const actualName = freshHousehold
+          const actualName = isHousehold
             ? (profile.household_name || profile.name || 'Household')
             : (profile.employer_name || profile.business_name || profile.name || "Business Name");
 
@@ -221,7 +206,7 @@ export default function EmployerProfileScreen() {
           } else if (nameParts.length === 1 && nameParts[0].length >= 2) {
             initials = nameParts[0].substring(0, 2).toUpperCase();
           } else {
-            initials = freshHousehold ? 'HH' : 'BU';
+            initials = isHousehold ? 'HH' : 'BU';
           }
 
           setAvatarUri(resolveMediaUrl(profile.avatar_url ?? profile.avatar ?? profile.profile_picture));
@@ -247,10 +232,6 @@ export default function EmployerProfileScreen() {
 
           // I-update din ang AsyncStorage cache
           await AsyncStorage.setItem('userProfile', JSON.stringify(profile));
-          if (freshType && storedUser) {
-            const role = freshType === 'household' ? 'household' : 'employer';
-            if (user.role !== role) await AsyncStorage.setItem('userData', JSON.stringify({ ...user, role }));
-          }
         }
       } catch (apiErr) {
         console.log('API profile sync failed, using cached storage:', apiErr);
@@ -259,20 +240,23 @@ export default function EmployerProfileScreen() {
     } catch (error) {
       console.error('Error loading profile:', error);
     }
-  }, [type]);
+  }, [isHousehold]);
 
   useFocusEffect(
     useCallback(() => {
       let isMounted = true;
       fetchEmployerProfile();
 
-      const stopRefresh = startApplicationRefresh(() => {
-        if (isMounted) return fetchEmployerProfile();
-      }, { topics: ['profile'] });
+      // Live auto-polling bawat 3 segundo para live na mag-update ang Verification badge at status
+      const pollInterval = setInterval(() => {
+        if (isMounted) {
+          fetchEmployerProfile();
+        }
+      }, 3000);
 
       return () => {
         isMounted = false;
-        stopRefresh();
+        clearInterval(pollInterval);
       };
     }, [fetchEmployerProfile])
   );
@@ -527,8 +511,7 @@ export default function EmployerProfileScreen() {
         const user = JSON.parse(storedUser);
         if (user?.id) await clearPushToken(user.id);
       }
-      await clearStorageForLogout(AsyncStorage);
-      showToast({ type: 'success', title: 'Logged out', message: 'You have been logged out successfully.' });
+      await AsyncStorage.clear();
     } catch (error) {
       console.error('Error clearing storage on logout:', error);
     }
@@ -566,7 +549,7 @@ export default function EmployerProfileScreen() {
     return (
       <View key={field} className={field === 'valid_id_path' ? 'rounded-2xl border p-4' : 'rounded-2xl border p-4 mt-3'} style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
         <View className="flex-row items-start gap-3">
-          <View className="w-10 h-10 items-center justify-center"><MaterialIcons name={icon} size={20} color={accentText} /></View>
+          <View className="w-10 h-10 rounded-xl items-center justify-center" style={{ backgroundColor: accentSurface }}><MaterialIcons name={icon} size={20} color={accentText} /></View>
           <View className="flex-1">
             <Text className="text-sm font-semibold leading-5" style={{ color: colors.text }}>{title}</Text>
             <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }} numberOfLines={1}>{filename || 'No file uploaded'}</Text>
@@ -579,7 +562,7 @@ export default function EmployerProfileScreen() {
           </View>
           <View className="flex-row items-center gap-2">
             {rawPath && <TouchableOpacity onPress={() => handleViewDocument(field, title, rawPath)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`View ${title}`} className="w-12 h-12 rounded-xl border items-center justify-center" style={{ borderColor: colors.border }}><MaterialIcons name="visibility" size={19} color={accentText} /></TouchableOpacity>}
-            {(!isVerified || !rawPath) && <TouchableOpacity onPress={() => handleUploadDocument(field, title)} disabled={uploadingDoc} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`${rawPath ? 'Replace' : 'Upload'} ${title}`} accessibilityState={{ disabled: uploadingDoc }} className="min-h-12 flex-row items-center gap-1.5 px-3" style={{ opacity: uploadingDoc ? 0.5 : 1 }}>
+            {(!isVerified || !rawPath) && <TouchableOpacity onPress={() => handleUploadDocument(field, title)} disabled={uploadingDoc} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`${rawPath ? 'Replace' : 'Upload'} ${title}`} accessibilityState={{ disabled: uploadingDoc }} className="min-h-12 flex-row items-center gap-1.5 rounded-xl px-3" style={{ backgroundColor: accentSurface, opacity: uploadingDoc ? 0.5 : 1 }}>
               <MaterialIcons name={rawPath ? 'refresh' : 'file-upload'} size={16} color={accentText} /><Text className="text-xs font-semibold" style={{ color: accentText }}>{rawPath ? 'Change' : 'Upload'}</Text>
             </TouchableOpacity>}
           </View>
@@ -588,21 +571,12 @@ export default function EmployerProfileScreen() {
     );
   };
 
-  if (!accountType) return (
-    <View className="flex-1 items-center justify-center" style={{ backgroundColor: colors.background }}>
-      <SafeStatusBar />
-      <ActivityIndicator color={colors.primary} />
-      <Text className="text-sm mt-3" style={{ color: colors.textSecondary }}>Loading your profile…</Text>
-    </View>
-  );
-
   return (
     <View style={{ backgroundColor: colors.background }} className="flex-1">
       <SafeStatusBar />
       <View className="w-full max-w-2xl self-center shrink-0 px-6 pt-2 pb-3 flex-row items-center gap-3">
         <DrawerMenuButton onPress={() => setDrawerVisible(true)} />
-        <Text className="flex-1 text-xl font-bold tracking-tight" numberOfLines={1} style={{ color: colors.text }}>{isHousehold ? 'Household profile' : 'Business profile'}</Text>
-        <AccountHeaderActions />
+        <Text className="flex-1 text-xl font-bold tracking-tight" style={{ color: colors.text }}>{isHousehold ? 'Household profile' : 'Business profile'}</Text>
       </View>
       <ScrollView className="flex-1" contentContainerClassName="w-full max-w-2xl self-center pt-2 pb-6" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}>
         <View className="mx-6 mb-4 rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
@@ -617,7 +591,7 @@ export default function EmployerProfileScreen() {
           <View className="flex-row items-center gap-4">
             <View className="relative">
               <Avatar uri={avatarUri || ''} name={profileData.avatarInitials} size={72} />
-              <TouchableOpacity onPress={handlePickImage} disabled={uploadingProfilePicture || uploadingDoc} activeOpacity={0.75} hitSlop={6} accessibilityRole="button" accessibilityLabel="Change profile photo" accessibilityState={{ disabled: uploadingProfilePicture || uploadingDoc }} className="absolute bottom-0 right-0 w-9 h-9 items-center justify-center"><MaterialIcons name="camera-alt" size={20} color={accentText} /></TouchableOpacity>
+              <TouchableOpacity onPress={handlePickImage} disabled={uploadingProfilePicture || uploadingDoc} activeOpacity={0.75} hitSlop={6} accessibilityRole="button" accessibilityLabel="Change profile photo" accessibilityState={{ disabled: uploadingProfilePicture || uploadingDoc }} className="absolute bottom-0 right-0 w-9 h-9 rounded-full border-2 items-center justify-center" style={{ backgroundColor: colors.primary, borderColor: colors.surface }}><MaterialIcons name="camera-alt" size={17} color="#FFFFFF" /></TouchableOpacity>
             </View>
             <View className="flex-1">
               {isHousehold && <Text className="text-[10px] font-semibold tracking-wide mb-1" style={{ color: colors.textSecondary }}>HOUSEHOLD ACCOUNT</Text>}
@@ -661,7 +635,7 @@ export default function EmployerProfileScreen() {
         <View className="mx-6 mb-5">
           <View className="flex-row items-center justify-between gap-3 mb-2 px-1">
             <View className="flex-1"><Text accessibilityRole="header" className="text-sm font-semibold leading-5" style={{ color: colors.text }}>{isHousehold ? 'Household information' : 'Business information'}</Text><Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>Your location and contact details.</Text></View>
-            <TouchableOpacity onPress={() => router.push('/edit-profile')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Edit profile information" className="min-h-12 flex-row items-center gap-1.5 px-3"><MaterialIcons name="edit" size={16} color={accentText} /><Text className="text-xs font-semibold" style={{ color: accentText }}>Edit</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push('/edit-profile')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Edit profile information" className="min-h-12 flex-row items-center gap-1.5 rounded-xl px-3" style={{ backgroundColor: accentSurface }}><MaterialIcons name="edit" size={16} color={accentText} /><Text className="text-xs font-semibold" style={{ color: accentText }}>Edit</Text></TouchableOpacity>
           </View>
           <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
             {!isHousehold && <>
@@ -677,7 +651,7 @@ export default function EmployerProfileScreen() {
         {!isHousehold && <View className="mx-6 mb-5">
           <Text accessibilityRole="header" className="text-sm font-semibold mb-2 px-1" style={{ color: colors.text }}>Subscription plans</Text>
           <TouchableOpacity onPress={() => router.push('/employer/subscription')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Manage subscription plans" className="rounded-3xl border p-5 flex-row items-center gap-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            <View className="w-11 h-11 items-center justify-center"><MaterialIcons name="workspace-premium" size={23} color={accentText} /></View>
+            <View className="w-11 h-11 rounded-2xl items-center justify-center" style={{ backgroundColor: accentSurface }}><MaterialIcons name="workspace-premium" size={23} color={accentText} /></View>
             <View className="flex-1"><Text className="text-sm font-semibold" style={{ color: colors.text }}>View plans</Text><Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>View available plans and options.</Text></View>
             <MaterialIcons name="chevron-right" size={22} color={accentText} />
           </TouchableOpacity>
@@ -687,13 +661,12 @@ export default function EmployerProfileScreen() {
           <Text accessibilityRole="header" className="text-sm font-semibold mb-2 px-1" style={{ color: colors.text }}>Account & support</Text>
           <View className="rounded-3xl border overflow-hidden" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
             {menuItems.map((item, index) => <TouchableOpacity key={item.label} onPress={() => handleMenuPress(item.route)} activeOpacity={0.75} accessibilityRole="button" className={index === menuItems.length - 1 ? 'flex-row items-center gap-3 px-5 py-4' : 'flex-row items-center gap-3 px-5 py-4 border-b'} style={{ borderColor: colors.border }}>
-              <View className="w-10 h-10 items-center justify-center"><MaterialIcons name={item.icon as keyof typeof MaterialIcons.glyphMap} size={20} color={accentText} /></View>
+              <View className="w-10 h-10 rounded-xl items-center justify-center" style={{ backgroundColor: accentSurface }}><MaterialIcons name={item.icon as keyof typeof MaterialIcons.glyphMap} size={20} color={accentText} /></View>
               <Text className="flex-1 text-sm font-medium" style={{ color: item.danger ? accentText : colors.text }}>{item.label}</Text>
               <MaterialIcons name="chevron-right" size={20} color={accentText} />
             </TouchableOpacity>)}
           </View>
         </View>
-        <EmployerTabBarSpacer />
       </ScrollView>
 
       <LoadingModal visible={uploadingDoc || uploadingProfilePicture} message={uploadingProfilePicture ? 'Uploading profile picture...' : 'Uploading verification document...'} />
@@ -766,10 +739,10 @@ export default function EmployerProfileScreen() {
 }
 
 function InfoRow({ icon, label, value }: { icon: keyof typeof MaterialIcons.glyphMap; label: string; value: string }) {
-  const { colors } = useDarkMode();
+  const { colors, isDark } = useDarkMode();
   return (
     <View className="flex-row items-start gap-3 py-3">
-      <View className="w-9 h-9 items-center justify-center"><MaterialIcons name={icon} size={18} color={colors.accent} /></View>
+      <View className="w-9 h-9 rounded-xl items-center justify-center" style={{ backgroundColor: isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2' }}><MaterialIcons name={icon} size={18} color={isDark ? colors.accent : colors.accent} /></View>
       <View className="flex-1">
         <Text className="text-[11px]" style={{ color: colors.textSecondary }}>{label}</Text>
         <Text className="text-sm font-medium leading-5 mt-1" style={{ color: colors.text }}>{value || 'Not provided'}</Text>
