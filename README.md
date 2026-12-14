@@ -99,6 +99,8 @@ Built with ❤️ for working students.
 
 Use the `development` Git branch for editing. After pulling changes, run `npm ci`, then `npm run dev` and open the development APK using the current Metro QR code. Keep Metro running for Fast Refresh.
 
+`npm run dev` prepares and caches the native runtime before starting Metro. Local manifests reuse that value instead of recalculating the native fingerprint on every phone launch. The cache in `.expo/development-runtime.json` invalidates when native configuration or the dependency lockfile changes. EAS builds and updates keep the normal fingerprint policy; the local override is confined to the Metro child process. The launcher also refreshes the laptop's Wi-Fi address when starting, avoiding an IP left over from another network.
+
 The Android development APK is built with `eas build --platform android --profile development`. Install a new development APK when native dependencies or config plugins change. Changes to JavaScript, TypeScript and styles normally need only Fast Refresh.
 
 The `development` EAS profile uses the development channel and environment. The hosted preview remains on its existing preview profile/channel. Running Metro or editing the development branch does not publish an update to preview.
