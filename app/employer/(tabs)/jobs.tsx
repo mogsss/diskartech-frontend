@@ -1,8 +1,5 @@
-import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api, { STORAGE_URL } from '@/api/axios';
 import JobDetailsModal from '@/components/employer/modals/JobDetailsModal';
-import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
-import AccountHeaderActions from '@/components/common/AccountHeaderActions';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
 import DrawerMenuButton from '@/components/ui/DrawerMenuButton';
@@ -151,7 +148,13 @@ export default function EmployerJobsScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchEmployerJobs();
-      return startApplicationRefresh(() => fetchEmployerJobs(), { topics: ['jobs', 'profile'] });
+      const interval = setInterval(() => {
+        fetchEmployerJobs();
+      }, 3500);
+
+      return () => {
+        clearInterval(interval);
+      };
     }, [fetchEmployerJobs])
   );
 
@@ -198,7 +201,7 @@ export default function EmployerJobsScreen() {
     }
     if (!isHousehold && jobQuota && !jobQuota.can_post_job) {
       setNotificationConfig({
-        visible: true, title: 'Job Posting limit reached', message: jobQuotaMessage(jobQuota), iconName: 'work-outline',
+        visible: true, title: 'Active job limit reached', message: jobQuotaMessage(jobQuota), iconName: 'work-outline',
         primaryButtonText: jobQuota.plan === 'basic' ? 'View Premium' : 'OK',
         onPrimaryPress: () => { setNotificationConfig(prev => ({ ...prev, visible: false })); if (jobQuota.plan === 'basic') router.push('/employer/subscription'); },
         secondaryButtonText: jobQuota.plan === 'basic' ? 'Cancel' : undefined,
@@ -222,17 +225,13 @@ export default function EmployerJobsScreen() {
     <View style={{ backgroundColor: colors.background }} className="flex-1">
       <SafeStatusBar backgroundColor={colors.background} />
       <View className="w-full max-w-2xl self-center px-6 pt-2 pb-4">
-        <View className="flex-row items-center gap-3 mb-5">
+        <View className="flex-row items-center justify-between mb-5">
+          <View className="flex-row items-center gap-3">
             <DrawerMenuButton onPress={() => setDrawerVisible(true)} />
-            <Text className="flex-1 text-xl font-bold tracking-tight" style={{ color: colors.text }}>
-              Jobs
+            <Text className="text-[10px] font-semibold tracking-widest" style={{ color: colors.textSecondary }}>
+              {isHousehold ? 'HOUSEHOLD' : 'EMPLOYER'}
             </Text>
-            <AccountHeaderActions />
-        </View>
-        <View className="flex-row items-start gap-3 mb-1.5">
-          <Text className="flex-1 text-[28px] font-bold tracking-tight" style={{ color: colors.text }}>
-            {isHousehold ? 'Household Openings' : 'Job Listings'}
-          </Text>
+          </View>
           <TouchableOpacity
             onPress={handlePostJob}
             accessibilityRole="button"
@@ -245,44 +244,19 @@ export default function EmployerJobsScreen() {
           </TouchableOpacity>
         </View>
 
+        <Text className="text-[28px] font-bold tracking-tight mb-1.5" style={{ color: colors.text }}>
+          {isHousehold ? 'Household Openings' : 'Job Listings'}
+        </Text>
         <Text className="text-sm leading-5 mb-5" style={{ color: colors.textSecondary }}>
           Keep track of your openings and applicants.
         </Text>
 
-        {!isHousehold && jobQuota && <View
-          accessibilityLabel={`${jobQuotaUsage(jobQuota)}. ${jobQuotaAvailability(jobQuota)}`}
-          className="rounded-2xl border p-4 mb-4"
-          style={{ backgroundColor: colors.surface, borderColor: colors.border }}
-        >
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-2">
-              <View className="h-9 w-9 rounded-xl items-center justify-center" style={{ backgroundColor: accentBackground }}>
-                <MaterialIcons name="data-usage" size={19} color={accentColor} />
-              </View>
-              <Text className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>Posting capacity</Text>
-            </View>
-            <View className="rounded-full px-2.5 py-1" style={{ backgroundColor: accentBackground }}>
-              <Text className="text-xs font-semibold" style={{ color: accentColor }}>{jobQuota.plan === 'premium' ? 'PREMIUM' : 'BASIC PLAN'}</Text>
-            </View>
+        {!isHousehold && jobQuota && <View className="rounded-2xl border p-4 mb-4 flex-row items-center gap-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
+          <View className="flex-1">
+            <Text className="text-sm font-semibold" style={{ color: colors.text }}>{jobQuotaUsage(jobQuota)}</Text>
+            <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{jobQuota.plan === 'premium' ? 'Premium plan' : 'Basic plan'} · {jobQuotaAvailability(jobQuota)}</Text>
           </View>
-
-          <View className="flex-row items-baseline mt-4">
-            <Text className="text-2xl font-bold" style={{ color: colors.text }}>{jobQuota.active_job_count}</Text>
-            <Text className="text-sm ml-2" style={{ color: colors.textSecondary }}>active {jobQuota.active_job_count === 1 ? 'job post' : 'job posts'}</Text>
-            {jobQuota.active_job_limit !== null && <Text className="text-sm ml-1" style={{ color: colors.textSecondary }}>of {jobQuota.active_job_limit}</Text>}
-            {jobQuota.active_job_limit === null && <Text className="text-sm font-semibold ml-2" style={{ color: accentColor }}>· Unlimited</Text>}
-          </View>
-
-          {jobQuota.active_job_limit !== null && <View className="h-1.5 rounded-full overflow-hidden mt-3" style={{ backgroundColor: colors.border }}>
-            <View className="h-full rounded-full" style={{ width: `${Math.min(100, (jobQuota.active_job_count / jobQuota.active_job_limit) * 100)}%`, backgroundColor: accentColor }} />
-          </View>}
-
-          <View className="flex-row items-center justify-between gap-3 mt-2">
-            <Text className="flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>{jobQuotaAvailability(jobQuota)}</Text>
-            <TouchableOpacity onPress={() => router.push('/employer/subscription')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View subscription plans" className="min-h-9 px-3 rounded-lg justify-center" style={{ backgroundColor: accentBackground }}>
-              <Text className="text-xs font-semibold" style={{ color: accentColor }}>View plans</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity onPress={() => router.push('/employer/subscription')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View subscription plans" className="min-h-12 px-3 rounded-xl justify-center" style={{ backgroundColor: accentBackground }}><Text className="text-xs font-semibold" style={{ color: accentColor }}>View plans</Text></TouchableOpacity>
         </View>}
 
         <View className="flex-row gap-1 p-1 rounded-2xl border" style={{ backgroundColor: mutedBackground, borderColor: colors.border }}>
@@ -347,7 +321,7 @@ export default function EmployerJobsScreen() {
                     className="p-4"
                   >
                     <View className="flex-row items-start gap-3 mb-4">
-                      <View className="w-11 h-11 items-center justify-center">
+                      <View className="w-11 h-11 rounded-2xl items-center justify-center" style={{ backgroundColor: accentBackground }}>
                         <MaterialIcons name={isHousehold ? 'home-work' : 'work-outline'} size={22} color={accentColor} />
                       </View>
                       <View className="flex-1" style={{ minWidth: 0 }}>
@@ -355,7 +329,10 @@ export default function EmployerJobsScreen() {
                           <Text className="flex-1 text-[10px] font-semibold tracking-wide" style={{ color: colors.textSecondary }} numberOfLines={1}>
                             {job.category || 'General'}
                           </Text>
-                          <Text className="py-1 text-[10px] font-semibold" style={{ color: statusColor }}>{statusLabel}</Text>
+                          <View className="flex-row items-center gap-1.5 px-2 py-1 rounded-full" style={{ backgroundColor: active ? (isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5') : mutedBackground }}>
+                            <View className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusColor }} />
+                            <Text className="text-[10px] font-semibold" style={{ color: statusColor }}>{statusLabel}</Text>
+                          </View>
                         </View>
                         <Text className="text-base font-bold leading-5" style={{ color: colors.text }} numberOfLines={2}>{job.title}</Text>
                       </View>
@@ -366,25 +343,20 @@ export default function EmployerJobsScreen() {
                       {rateLabel !== 'Rate not set' && <Text className="text-s" style={{ color: colors.textSecondary }}>{getSalaryUnit(job.salary_type)}</Text>}
                     </View>
 
-                    <View className="rounded-2xl px-3.5" style={{ backgroundColor: mutedBackground }}>
-                      <View className="flex-row items-center gap-3 py-3">
-                        <View className="h-9 w-9 rounded-xl items-center justify-center" style={{ backgroundColor: accentBackground }}>
-                          <MaterialIcons name="calendar-today" size={17} color={accentColor} />
+                    <View className="flex-row rounded-2xl p-3" style={{ backgroundColor: mutedBackground }}>
+                      <View className="flex-1 pr-3" style={{ minWidth: 0 }}>
+                        <View className="flex-row items-center gap-1 mb-1.5">
+                          <MaterialIcons name="calendar-today" size={12} color={colors.textSecondary} />
+                          <Text className="text-[9px] font-semibold tracking-wide" style={{ color: colors.textSecondary }}>WORK DAYS</Text>
                         </View>
-                        <View className="flex-1" style={{ minWidth: 0 }}>
-                          <Text className="text-[10px] font-semibold tracking-wide" style={{ color: colors.textSecondary }}>WORK DAYS</Text>
-                          <Text className="text-xs leading-5 mt-0.5" style={{ color: colors.text }} numberOfLines={2}>{formatWorkDays(job.available_days)}</Text>
-                        </View>
+                        <Text className="text-xs leading-4" style={{ color: colors.text }} numberOfLines={2}>{formatWorkDays(job.available_days)}</Text>
                       </View>
-                      <View className="h-px ml-12" style={{ backgroundColor: colors.border }} />
-                      <View className="flex-row items-center gap-3 py-3">
-                        <View className="h-9 w-9 rounded-xl items-center justify-center" style={{ backgroundColor: accentBackground }}>
-                          <MaterialIcons name="schedule" size={18} color={accentColor} />
+                      <View className="flex-1 pl-3 border-l" style={{ minWidth: 0, borderLeftColor: colors.border }}>
+                        <View className="flex-row items-center gap-1 mb-1.5">
+                          <MaterialIcons name="schedule" size={13} color={colors.textSecondary} />
+                          <Text className="text-[9px] font-semibold tracking-wide" style={{ color: colors.textSecondary }}>TIME SLOT</Text>
                         </View>
-                        <View className="flex-1" style={{ minWidth: 0 }}>
-                          <Text className="text-[10px] font-semibold tracking-wide" style={{ color: colors.textSecondary }}>TIME SLOT</Text>
-                          <Text className="text-xs leading-5 mt-0.5" style={{ color: colors.text }} numberOfLines={2}>{job.time_slot || 'Not specified'}</Text>
-                        </View>
+                        <Text className="text-xs leading-4" style={{ color: colors.text }} numberOfLines={2}>{job.time_slot || 'Not specified'}</Text>
                       </View>
                     </View>
                   </TouchableOpacity>
@@ -439,7 +411,6 @@ export default function EmployerJobsScreen() {
             )}
           </>
         )}
-        <EmployerTabBarSpacer />
       </ScrollView>
 
       <JobDetailsModal

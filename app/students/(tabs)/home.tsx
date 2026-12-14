@@ -1,4 +1,3 @@
-import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import React, { useState, useCallback } from 'react';
 import {
   View,
@@ -11,22 +10,18 @@ import {
   BackHandler,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import HomeJobCard from '@/components/student/HomeJobCard';
-import StudentTabBarSpacer from '@/components/student/StudentTabBarSpacer';
 import SearchBar from '@/components/ui/SearchBar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '@/api/axios';
 import { resolveMediaUrl } from '@/utils/media';
-import { buildForYouJobs, isFeaturedJob, moveAppliedJobsLast } from '@/utils/jobFeatured';
-import { getAppliedJobIds } from '@/utils/jobApplications';
 import { matchJobWithQuery } from '@/utils/fuzzySearch';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { useToast } from '@/hooks/useToast';
-import StudentHeaderActions from '@/components/student/StudentHeaderActions';
+import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
+import NotificationModal from '@/components/ui/modals/NotificationModal';
 
 type JobFeed = 'all' | 'nearby' | 'ai_match' | 'saved';
 const feedTabs: { id: JobFeed; label: string; icon: keyof typeof MaterialIcons.glyphMap }[] = [
@@ -37,7 +32,6 @@ const feedTabs: { id: JobFeed; label: string; icon: keyof typeof MaterialIcons.g
 ];
 
 export default function HomeScreen() {
-  const { showToast } = useToast();
   // Pigilan ang pagbalik sa login page kapag pinindot ang hardware back button sa root dashboard
   useFocusEffect(
     useCallback(() => {
@@ -64,10 +58,10 @@ export default function HomeScreen() {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<JobFeed>('all');
+  const [bookmarkErrorVisible, setBookmarkErrorVisible] = useState(false);
 
   const [realNearbyJobs, setRealNearbyJobs] = useState<any[]>([]);
   const [loadingNearby, setLoadingNearby] = useState(true);
-  const [nearbyError, setNearbyError] = useState<string | null>(null);
 
   const [realAllJobs, setRealAllJobs] = useState<any[]>([]);
   const [loadingAll, setLoadingAll] = useState(true);
@@ -154,7 +148,12 @@ export default function HomeScreen() {
     try {
       const response = await api.get('/student/applications');
       if (response.data && response.data.status === 'success') {
-        const ids = getAppliedJobIds(response.data.applications || []);
+        const apps = response.data.applications || [];
+        const ids = new Set<string>(
+          apps
+            .map((a: any) => (a.job_id || a.job?.id)?.toString())
+            .filter(Boolean)
+        );
         setAppliedJobIds(ids);
         return ids;
       }
@@ -171,26 +170,19 @@ export default function HomeScreen() {
     try {
       const response = await api.get('/student/nearby-jobs');
       if (response.data && response.data.status === 'success') {
-        setNearbyError(null);
         const newJobs = formatJobsWithMetadata(response.data.jobs, currentSaved, currentApplied);
         setRealNearbyJobs((prev) => {
           if (JSON.stringify(prev) === JSON.stringify(newJobs)) return prev;
           return newJobs;
         });
       }
-    } catch (error: any) {
-      setRealNearbyJobs([]);
-      setNearbyError(error?.response?.status === 422
-        ? 'Add a location to your profile to find nearby jobs.'
-        : 'Could not load nearby jobs. Pull down to try again.');
+    } catch (error) {
+      console.error('Error fetching nearby jobs:', error);
     } finally {
       setLoadingNearby(false);
     }
   };
 
-  const selectFeed = (feed: JobFeed) => {
-    setActiveTab(feed);
-  };
   const fetchAllJobsFromAPI = async (
     currentSaved: any[] = savedJobs,
     currentApplied: Set<string> = appliedJobIds
@@ -277,32 +269,30 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       loadAllData(true);
-      return startApplicationRefresh(() => loadAllData(false), { topics: ['jobs', 'applications', 'profile'] });
+      const interval = setInterval(() => {
+        loadAllData(false);
+      }, 15000);
+
+      return () => {
+        clearInterval(interval);
+      };
     }, [])
   );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    try {
-      await loadAllData(false);
-    } finally { setRefreshing(false); }
+    await loadAllData(false);
+    setRefreshing(false);
   };
 
   const handleJobPress = (jobId: string) => {
     router.push(`/students/job-details?id=${jobId}`);
   };
 
-  const handleToggleBookmark = async (jobId: string, wasBookmarked: boolean) => {
+  const handleToggleBookmark = async (jobId: string) => {
     try {
       const response = await api.post('/student/toggle-save-job', { job_id: jobId });
       if (response.data && response.data.status === 'success') {
-        showToast({
-          type: 'success',
-          title: wasBookmarked ? 'Job removed' : 'Job saved',
-          message: response.data.message || (wasBookmarked
-            ? 'Job removed from your saved bookmarks.'
-            : 'Job added to your saved bookmarks.'),
-        });
         await fetchSavedJobs();
 
         setRealAllJobs((prev) =>
@@ -329,7 +319,7 @@ export default function HomeScreen() {
       }
     } catch (error: any) {
       console.error('Error toggling bookmark:', error);
-      showToast({ type: 'error', title: 'Could not update saved jobs', message: 'Please try again in a moment.' });
+      setBookmarkErrorVisible(true);
     }
   };
 
@@ -373,37 +363,32 @@ export default function HomeScreen() {
     return closest;
   };
 
-  const forYouJobs = buildForYouJobs(aiMatchedJobs, realAllJobs);
-
-  const filteredJobsList =
+  const currentJobsList =
     activeTab === 'nearby'
       ? filterBySearch(realNearbyJobs)
       : activeTab === 'ai_match'
-        ? filterBySearch(forYouJobs)
+        ? filterBySearch(aiMatchedJobs)
         : activeTab === 'saved'
           ? filterBySearch(savedJobs)
           : filterBySearch(realAllJobs);
-
-  const currentJobsList = moveAppliedJobsLast(filteredJobsList, appliedJobIds);
 
   const isCurrentLoading =
     activeTab === 'nearby'
       ? loadingNearby
       : activeTab === 'ai_match'
-        ? loadingAi && forYouJobs.length === 0
+        ? loadingAi
         : activeTab === 'saved'
           ? loadingSaved
           : loadingAll;
 
   const { colors, isDark } = useDarkMode();
+  const { hasUnread: hasUnreadNotifs } = useUnreadNotifications();
 
   const feedTitle = { all: 'Explore opportunities', nearby: 'Jobs near you', ai_match: 'Recommended for you', saved: 'Your saved jobs' }[activeTab];
   const feedDescription = {
-    all: 'Find a role that match with your schedule.',
+    all: 'Find a role that macth with your schedule.',
     nearby: 'Opportunities close to your profile location.',
-    ai_match: matchedSource === 'fallback_math'
-      ? 'Featured Premium openings plus matches based on your available days.'
-      : 'Featured Premium openings plus matches based on your skills and schedule.',
+    ai_match: matchedSource === 'fallback_math' ? 'Opportunities based on your available days.' : 'Matches based on your skills and schedule.',
     saved: 'Keep your favorite opportunities in one place.',
   }[activeTab];
   const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
@@ -420,7 +405,7 @@ export default function HomeScreen() {
         {feedTabs.map((tab) => {
           const selected = activeTab === tab.id;
           return (
-            <TouchableOpacity key={tab.id} onPress={() => selectFeed(tab.id)} activeOpacity={0.8} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.id === 'ai_match' ? 'Recommended jobs' : tab.label} className="flex-row items-center gap-1.5 border rounded-xl px-4 py-3 min-h-12" style={{ backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }}>
+            <TouchableOpacity key={tab.id} onPress={() => setActiveTab(tab.id)} activeOpacity={0.8} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.id === 'ai_match' ? 'Recommended jobs' : tab.label} className="flex-row items-center gap-1.5 border rounded-xl px-4 py-3 min-h-12" style={{ backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }}>
               <MaterialIcons name={tab.icon} size={16} color={selected ? '#FFFFFF' : colors.textSecondary} />
               <Text className="text-sm font-semibold" style={{ color: selected ? '#FFFFFF' : colors.textSecondary }}>{tab.label}</Text>
             </TouchableOpacity>
@@ -449,8 +434,8 @@ export default function HomeScreen() {
       </View>
     );
     const searching = Boolean(searchQuery.trim());
-    const emptyTitle = searching ? 'No matching results' : activeTab === 'saved' ? 'Start your shortlist' : activeTab === 'nearby' ? (nearbyError ? 'Nearby jobs unavailable' : 'No nearby openings yet') : activeTab === 'ai_match' ? 'No matches just yet' : 'New opportunities are on the way';
-    const emptyMessage = searching ? 'Try a different job title, skill or employer name.' : activeTab === 'saved' ? 'Tap the bookmark on a job to keep it here for later.' : activeTab === 'nearby' ? (nearbyError || 'Check your profile location or explore all available jobs.') : activeTab === 'ai_match' ? 'Keep your skills and availability up to date, or browse all jobs.' : 'Pull down to refresh and check for new job openings.';
+    const emptyTitle = searching ? 'No matching results' : activeTab === 'saved' ? 'Start your shortlist' : activeTab === 'nearby' ? 'No nearby openings yet' : activeTab === 'ai_match' ? 'No matches just yet' : 'New opportunities are on the way';
+    const emptyMessage = searching ? 'Try a different job title, skill or employer name.' : activeTab === 'saved' ? 'Tap the bookmark on a job to keep it here for later.' : activeTab === 'nearby' ? 'Check your profile location or explore all available jobs.' : activeTab === 'ai_match' ? 'Keep your skills and availability up to date, or browse all jobs.' : 'Pull down to refresh and check for new job openings.';
     return (
       <View className="border rounded-3xl mx-6 px-6 py-8 items-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
         <View className="w-16 h-16 rounded-3xl items-center justify-center" style={{ backgroundColor: accentSurface }}><MaterialIcons name={searching ? 'search-off' : activeTab === 'saved' ? 'bookmark-border' : 'work-outline'} size={30} color={accentText} /></View>
@@ -468,7 +453,6 @@ export default function HomeScreen() {
     const owner = job.household || job.employer;
     const rawAvatar = owner?.avatar || '';
     const numericSalary = Number(job.salary);
-    const isApplied = appliedJobIds.has(String(job.id));
     return (
       <View className="px-6">
         <HomeJobCard job={{
@@ -480,16 +464,14 @@ export default function HomeScreen() {
           location: owner?.location || 'Pinamalayan',
           distance: formatDistance(job.distance),
           schedule: getCleanSchedule(job),
-          scheduleMatch: activeTab === 'ai_match' ? undefined : job.schedule_match,
           category: job.category || 'General',
           requirements: parseJsonField(job.requirements),
           skills: parseJsonField(job.skills),
           bookmarked: job.bookmarked ?? false,
-          isApplied,
+          isApplied: job.isApplied ?? appliedJobIds.has(job.id?.toString()),
           verified: owner?.isVerified === true || owner?.isVerified === 1,
           applicants: job.applications_count ?? 0,
-          featured: isFeaturedJob(job),
-        }} onPress={() => handleJobPress(job.id.toString())} onBookmark={() => handleToggleBookmark(job.id.toString(), Boolean(job.bookmarked))} />
+        }} onPress={() => handleJobPress(job.id.toString())} onBookmark={() => handleToggleBookmark(job.id.toString())} />
       </View>
     );
   };
@@ -498,36 +480,29 @@ export default function HomeScreen() {
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
       <SafeStatusBar />
       <View className="flex-row items-center gap-3 px-6 pt-2 pb-3 w-full max-w-2xl self-center">
-        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" className="w-12 h-12 items-center justify-center"><MaterialIcons name="menu" size={23} color={colors.text} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" className="w-12 h-12 border rounded-2xl items-center justify-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}><MaterialIcons name="menu" size={23} color={colors.text} /></TouchableOpacity>
         <View className="flex-1">
           <Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }}>DiskarTech<Text style={{ color: colors.primary }}>.</Text></Text>
         </View>
-        <StudentHeaderActions />
+        <TouchableOpacity onPress={() => router.push('/notifications')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={hasUnreadNotifs ? 'Notifications, unread updates' : 'Notifications'} className="w-12 h-12 border rounded-2xl items-center justify-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
+          <MaterialIcons name="notifications-none" size={23} color={colors.text} />
+          {hasUnreadNotifs && <View className="absolute top-2.5 right-3 w-2 h-2 rounded-full border-2" style={{ backgroundColor: colors.primary, borderColor: colors.surface }} />}
+        </TouchableOpacity>
       </View>
-      <View className="flex-1">
-        <FlatList
-          data={isCurrentLoading ? [] : currentJobsList}
-          keyExtractor={(job) => job.id.toString()}
-          renderItem={renderJob}
-          ListHeaderComponent={renderHeader()}
-          ListEmptyComponent={renderEmptyState()}
-          ListFooterComponent={StudentTabBarSpacer}
-          showsVerticalScrollIndicator={false}
-          contentContainerClassName="pb-6 max-w-2xl w-full self-center"
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
-        />
-        <LinearGradient
-          accessible={false}
-          pointerEvents="none"
-          colors={[colors.background, `${colors.background}00`]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 20 }}
-        />
-      </View>
+      <FlatList
+        data={isCurrentLoading ? [] : currentJobsList}
+        keyExtractor={(job) => job.id.toString()}
+        renderItem={renderJob}
+        ListHeaderComponent={renderHeader()}
+        ListEmptyComponent={renderEmptyState()}
+        showsVerticalScrollIndicator={false}
+        contentContainerClassName="pb-6 max-w-2xl w-full self-center"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
+      />
       <SideDrawerMenu visible={isDrawerVisible} onClose={() => setDrawerVisible(false)} user={{ name: studentProfile.name, role: 'student', avatarUri: studentProfile.avatarUri, avatarInitials: studentProfile.avatarInitials, isVerified: studentProfile.isVerified, rejectionReason: studentProfile.rejectionReason }} />
+      <NotificationModal visible={bookmarkErrorVisible} title="Could not update saved jobs" message="Please try again in a moment." iconName="bookmark-border" onPrimaryPress={() => setBookmarkErrorVisible(false)} />
     </View>
   );
 }

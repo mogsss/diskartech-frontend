@@ -1,5 +1,5 @@
-import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import LoadingModal from '@/components/ui/modals/LoadingModal';
+import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,14 +11,12 @@ import api from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { getDocumentAnalysisStatus, normalizeAiResult } from '@/utils/documentAnalysis';
 import { getUploadRateLimitNotice } from '@/utils/uploadRateLimit';
-import { useToast } from '@/hooks/useToast';
 
 type DocumentType = 'school_id' | 'coe' | 'student_resume';
 type AiResults = { school_id: boolean | null; coe: boolean | null };
 
 export default function StudentVerificationStatusScreen() {
   const { isDark, colors } = useDarkMode();
-  const { showToast } = useToast();
   const [hasSchoolId, setHasSchoolId] = useState(false);
   const [hasCoe, setHasCoe] = useState(false);
   const [hasResume, setHasResume] = useState(false);
@@ -29,6 +27,13 @@ export default function StudentVerificationStatusScreen() {
   const [hasProfile, setHasProfile] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [notification, setNotification] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    iconName: keyof typeof MaterialIcons.glyphMap;
+    iconColor: string;
+  }>({ visible: false, title: '', message: '', iconName: 'info-outline', iconColor: '#DC2626' });
   const [aiResults, setAiResults] = useState<AiResults>({ school_id: null, coe: null });
   const uploadBusy = useRef(false);
   const profileRevision = useRef(0);
@@ -60,7 +65,8 @@ export default function StudentVerificationStatusScreen() {
 
   useEffect(() => {
     checkVerificationDocs();
-    return startApplicationRefresh(() => checkVerificationDocs(true), { topics: ['profile'] });
+    const interval = setInterval(() => checkVerificationDocs(true), 3000);
+    return () => clearInterval(interval);
   }, [checkVerificationDocs]);
 
   const onRefresh = async () => {
@@ -77,7 +83,7 @@ export default function StudentVerificationStatusScreen() {
       if (result.canceled) return;
       const file = result.assets[0];
       if (file.size && file.size > 5 * 1024 * 1024) {
-        showToast({ type: 'warning', title: 'File too large', message: 'Please choose a PDF, JPG or PNG file no larger than 5 MB.' });
+        setNotification({ visible: true, title: 'File too large', message: 'Please choose a PDF, JPG or PNG file no larger than 5 MB.', iconName: 'warning-amber', iconColor: '#D97706' });
         return;
       }
       setIsUploading(true);
@@ -94,13 +100,12 @@ export default function StudentVerificationStatusScreen() {
         setIsVerified(false);
         setAiResults((current) => ({ ...current, [documentType]: null }));
       }
-      showToast({ type: 'success', title: 'Document uploaded', message: 'Your document has been uploaded successfully.' });
+      setNotification({ visible: true, title: 'Document uploaded', message: 'Your document has been uploaded successfully.', iconName: 'check-circle-outline', iconColor: '#15803D' });
     } catch (error: any) {
       const validationErrors = error.response?.data?.errors;
       const firstValidation = validationErrors ? Object.values(validationErrors).flat().find((message) => typeof message === 'string') : null;
       const message = firstValidation || error.response?.data?.message || error.message || 'Please check your connection and try again.';
-      const cooldown = getUploadRateLimitNotice(error);
-      showToast({ type: cooldown ? 'warning' : 'error', title: cooldown?.title ?? 'Upload failed', message: cooldown?.message ?? String(message) });
+      setNotification({ visible: true, title: 'Upload failed', message: String(message), iconName: 'error-outline', iconColor: '#DC2626', ...(getUploadRateLimitNotice(error) ?? {}) });
     } finally {
       uploadBusy.current = false;
       setIsUploading(false);
@@ -157,7 +162,7 @@ export default function StudentVerificationStatusScreen() {
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
       <SafeStatusBar />
       <View className="w-full max-w-2xl self-center shrink-0 px-6 pt-2 pb-3 flex-row items-center gap-3">
-        <TouchableOpacity onPress={() => router.back()} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Go back" className="w-12 h-12 items-center justify-center"><MaterialIcons name="arrow-back" size={23} color={colors.text} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => router.back()} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Go back" className="w-12 h-12 rounded-2xl border items-center justify-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}><MaterialIcons name="arrow-back" size={23} color={colors.text} /></TouchableOpacity>
         <Text className="flex-1 text-xl font-bold tracking-tight" style={{ color: colors.text }}>Verification status</Text>
       </View>
       <ScrollView className="flex-1" contentContainerClassName="w-full max-w-2xl self-center pt-2 pb-6" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}>
@@ -198,6 +203,7 @@ export default function StudentVerificationStatusScreen() {
         )}
       </ScrollView>
       <LoadingModal visible={isUploading} message="Uploading document..." />
+      <NotificationModal visible={notification.visible} title={notification.title} message={notification.message} iconName={notification.iconName} iconColor={notification.iconColor} iconBgColor={notification.iconName === 'check-circle-outline' ? 'bg-emerald-50' : notification.iconColor === '#D97706' ? 'bg-amber-50' : 'bg-red-50'} onPrimaryPress={() => setNotification((current) => ({ ...current, visible: false }))} />
     </View>
   );
 }

@@ -7,21 +7,21 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function load(file, dependencies = {}, globals = {}) {
+function load(file, dependencies = {}) {
   const filename = path.join(__dirname, '..', file);
   const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     fileName: filename,
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const exports = {};
-  vm.runInNewContext(compiled, { exports, console, setTimeout, clearTimeout, ...globals, require: name => {
+  vm.runInNewContext(compiled, { exports, console, setTimeout, clearTimeout, require: name => {
     assert.ok(name in dependencies, `Unmocked dependency: ${name}`);
     return dependencies[name];
   } }, { filename });
   return exports;
 }
 
-function fixture(options = {}, DateClass = Date) {
+function fixture() {
   const hooks = [];
   const submissions = [];
   const listeners = new Map();
@@ -95,14 +95,13 @@ function fixture(options = {}, DateClass = Date) {
     '@/utils/jobRate': load('utils/jobRate.ts'),
     '@/utils/plainTextInput': load('utils/plainTextInput.ts'),
     '@/components/ui/modals/NotificationModal': { default: 'Notification' },
-    '@/components/schedule/WeeklyScheduleSummary': { default: 'WeeklyScheduleSummary' },
     axios: { isAxiosError: () => false },
-  }, { Date: DateClass }).default;
+  }).default;
   const render = () => {
     for (let pass = 0; pass < 10; pass++) {
       cursor = 0; dirty = false; effects = [];
       // A fresh array simulates the application's background API polling.
-      tree = HireModal({ visible: true, defaultRate: '200', defaultWorkDays: ['Mon'], defaultWorkHours: 'Whole Day', onSubmit: data => submissions.push(data), onClose() {}, ...options });
+      tree = HireModal({ visible: true, defaultRate: '200', defaultWorkDays: ['Mon'], defaultWorkHours: 'Whole Day', onSubmit: data => submissions.push(data), onClose() {} });
       effects.forEach(effect => effect());
       if (!dirty) return;
     }
@@ -127,45 +126,6 @@ function fixture(options = {}, DateClass = Date) {
 const event = type => ({ type });
 function future(days) { const date = new Date(); date.setDate(date.getDate() + days); date.setHours(0, 0, 0, 0); return date; }
 const label = date => date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-
-test('both hirer flows open the calendar at tomorrow and reject today or past dates', async () => {
-  for (const allowOneTimeTask of [false, true]) {
-    for (const days of [-1, 0, 1]) {
-      const screen = fixture({ allowOneTimeTask });
-      screen.field('Select contract start date').props.onPress(); screen.render();
-      assert.equal(screen.picker().props.minimumDate.getTime(), future(1).getTime());
-      assert.equal(screen.picker().props.value.getTime(), future(1).getTime());
-      // Exercise submission even if a stale/native picker supplies a blocked date.
-      screen.picker().props.onChange(event('set'), future(days)); screen.render();
-      await screen.field('Accept and hire student').props.onPress(); screen.render();
-      if (days <= 0) {
-        assert.equal(screen.submissions.length, 0);
-        assert.equal(screen.notice().props.title, 'Invalid Start Date');
-        assert.equal(screen.notice().props.message, 'The contract start date must be tomorrow or later.');
-      } else {
-        assert.equal(screen.submissions.length, 1);
-      }
-    }
-  }
-});
-
-test('submission rechecks tomorrow after midnight, including a year boundary', async () => {
-  let now = new Date(2026, 11, 31, 23, 59);
-  class ClockDate extends Date {
-    constructor(...args) { super(...(args.length ? args : [now.getTime()])); }
-  }
-  const screen = fixture({}, ClockDate);
-  screen.field('Select contract start date').props.onPress(); screen.render();
-  const selected = new Date(2027, 0, 1);
-  assert.equal(screen.picker().props.minimumDate.getTime(), selected.getTime());
-  screen.picker().props.onChange(event('set'), selected); screen.render();
-  now = new Date(2027, 0, 1, 0, 1);
-  await screen.field('Accept and hire student').props.onPress(); screen.render();
-  assert.equal(screen.submissions.length, 0);
-  assert.equal(screen.notice().props.title, 'Invalid Start Date');
-  screen.field('Select contract start date').props.onPress(); screen.render();
-  assert.equal(screen.picker().props.minimumDate.getTime(), new Date(2027, 0, 2).getTime());
-});
 
 test('confirmed start/end dates survive polling, typing, reopening, cancellation and submission', async () => {
   const screen = fixture();
@@ -268,65 +228,4 @@ test('cleaned instructions and terms reach the hiring API', async () => {
   await screen.field('Accept and hire student').props.onPress();
   assert.equal(screen.submissions[0].special_instructions, "Bring Juan's ID.\nRésumé");
   assert.equal(screen.submissions[0].contract_terms, '• Give notice.');
-});
-
-function nextMonday() {
-  const date = future(7);
-  while (date.getDay() !== 1) date.setDate(date.getDate() + 1);
-  return date;
-}
-
-test('household one-time task uses existing contract dates and follows a changed start date', async () => {
-  const screen = fixture({ allowOneTimeTask: true, defaultWorkHours: 'Morning (6AM - 12PM)' });
-  screen.field('One-time task').props.onPress(); screen.render();
-  assert.equal(screen.field('Select contract end date').props.disabled, true);
-  assert.equal(screen.field('Set contract until project completion'), undefined);
-  let date = nextMonday();
-  for (let count = 0; count < 2; count++) {
-    screen.field('Select contract start date').props.onPress(); screen.render();
-    screen.picker().props.onChange(event('set'), date); screen.render();
-    await screen.field('Accept and hire student').props.onPress(); screen.render();
-    assert.equal(screen.submissions.at(-1).start_date, label(date));
-    assert.equal(screen.submissions.at(-1).end_date, label(date));
-    assert.equal('one_time_task' in screen.submissions.at(-1), false);
-    date = new Date(date); date.setDate(date.getDate() + 7);
-  }
-});
-
-test('overnight one-time hours end the following day', async () => {
-  const screen = fixture({ allowOneTimeTask: true, defaultScheduleSlots: [{ day_of_week: 'Mon', start_time: '22:00', end_time: '06:00', ends_next_day: true }] });
-  screen.field('One-time task').props.onPress(); screen.render();
-  const date = nextMonday();
-  screen.field('Select contract start date').props.onPress(); screen.render();
-  screen.picker().props.onChange(event('set'), date); screen.render();
-  await screen.field('Accept and hire student').props.onPress();
-  const end = new Date(date); end.setDate(end.getDate() + 1);
-  assert.equal(screen.submissions[0].end_date, label(end));
-});
-
-test('one-time date must match the single workday from the job post', async () => {
-  const screen = fixture({ allowOneTimeTask: true, defaultWorkHours: 'Morning (6AM - 12PM)' });
-  screen.field('One-time task').props.onPress(); screen.render();
-  const tuesday = nextMonday(); tuesday.setDate(tuesday.getDate() + 1);
-  screen.field('Select contract start date').props.onPress(); screen.render();
-  screen.picker().props.onChange(event('set'), tuesday); screen.render();
-  await screen.field('Accept and hire student').props.onPress(); screen.render();
-  assert.equal(screen.submissions.length, 0);
-  assert.equal(screen.notice().props.title, 'Check Task Date');
-});
-
-test('multiple required days cannot be silently truncated to a one-time task', () => {
-  const screen = fixture({ allowOneTimeTask: true, defaultWorkDays: ['Mon', 'Wed'] });
-  screen.field('One-time task').props.onPress(); screen.render();
-  assert.equal(screen.field('One-time task').props.accessibilityState.checked, false);
-  assert.equal(screen.notice().props.title, 'One Work Day Required');
-});
-
-test('unchecking one-time restores manual end date selection; business flow stays unchanged', () => {
-  assert.equal(fixture().field('One-time task'), undefined);
-  const screen = fixture({ allowOneTimeTask: true });
-  screen.field('One-time task').props.onPress(); screen.render();
-  screen.field('One-time task').props.onPress(); screen.render();
-  assert.equal(screen.field('Select contract end date').props.disabled, false);
-  assert.ok(screen.field('Set contract until project completion'));
 });

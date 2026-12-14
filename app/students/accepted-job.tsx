@@ -1,4 +1,3 @@
-import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import Badge from '@/components/ui/Badge';
 import { Colors } from '@/constants/colors';
@@ -31,7 +30,7 @@ import {
 } from 'react-native';
 
 export default function AcceptedJobScreen() {
-  const { colors } = useDarkMode();
+  const { isDark, colors } = useDarkMode();
   const { applicationId, jobId } = useLocalSearchParams<{
     applicationId?: string;
     jobId?: string;
@@ -327,14 +326,14 @@ export default function AcceptedJobScreen() {
 
       fetchData(false);
 
-      const stopRefresh = startApplicationRefresh(() => fetchData(true), {
-        applicationId: applicationId ? String(applicationId) : undefined,
-        jobId: jobId ? String(jobId) : undefined,
-      });
+      // Live auto-polling bawat 2.5 seconds para real-time makita agad ang Certificate approval nang hindi nagba-back
+      const pollInterval = setInterval(() => {
+        fetchData(true);
+      }, 2500);
 
       return () => {
         isMounted = false;
-        stopRefresh();
+        clearInterval(pollInterval);
       };
     }, [applicationId, jobId])
   );
@@ -507,7 +506,8 @@ export default function AcceptedJobScreen() {
         <View className="flex-row items-center flex-1">
           <TouchableOpacity
             onPress={() => router.back()}
-            className="w-10 h-10 items-center justify-center mr-3"
+            style={{ backgroundColor: isDark ? colors.surface : '#F1F5F9' }}
+            className="w-10 h-10 rounded-full items-center justify-center mr-3"
           >
             <MaterialIcons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
@@ -770,6 +770,23 @@ export default function AcceptedJobScreen() {
                 <Text className="text-xs text-slate-500">Working Student Verification</Text>
               </View>
             </View>
+            <Badge
+              text={
+                application?.certificate_status === 'approved'
+                  ? 'Issued & Ready'
+                  : application?.certificate_status === 'requested'
+                  ? 'Pending Approval'
+                  : 'Available'
+              }
+              variant={
+                application?.certificate_status === 'approved'
+                  ? 'success'
+                  : application?.certificate_status === 'requested'
+                  ? 'warning'
+                  : 'default'
+              }
+              size="small"
+            />
           </View>
 
           <Text className="text-xs text-slate-600 leading-relaxed mb-3.5">

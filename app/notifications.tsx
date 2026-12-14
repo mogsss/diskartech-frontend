@@ -1,7 +1,5 @@
-import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import NotificationCard from '@/components/ui/NotificationCard';
-import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import {
   CHATS_COLLECTION,
@@ -13,11 +11,6 @@ import {
 import { db } from '@/utils/firebase';
 import { APP_NOTIFICATIONS_COLLECTION } from '@/utils/notifications';
 import { mergeNotificationSources } from '@/utils/notificationFeed';
-import { applyNotificationPreferences, getNotificationActionSources, saveNotificationAction, getVerificationNotificationTimestamp } from '@/utils/notificationPreferences';
-import { useNotificationPreferences } from '@/hooks/useNotificationPreferences';
-import { useAnnouncements } from '@/hooks/useAnnouncements';
-import { deleteNotificationSources, NOTIFICATION_DISMISSAL_TYPE } from '@/utils/notificationActions';
-import { useToast } from '@/hooks/useToast';
 import { MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
@@ -33,7 +26,7 @@ import {
   where,
 } from 'firebase/firestore';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, FlatList, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -82,8 +75,7 @@ function formatNotificationTime(ms: number): string {
 const incomingMsgCache = new Map<string, { text: string; ms: number }>();
 
 export default function NotificationsScreen() {
-  const { colors } = useDarkMode();
-  const { showToast } = useToast();
+  const { colors, isDark } = useDarkMode();
   const insets = useSafeAreaInsets();
   const [apiNotifications, setApiNotifications] = useState<any[]>([]);
   const [liveAppNotifications, setLiveAppNotifications] = useState<any[]>([]);
@@ -92,32 +84,7 @@ export default function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const { preferences, ready: preferencesReady, error: preferencesError } = useNotificationPreferences(currentUserId);
-  const { items: announcements, error: announcementsError, retry: retryAnnouncements } = useAnnouncements(currentUserId);
-  const [openedAnnouncement, setOpenedAnnouncement] = useState<any | null>(null);
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState(new Set<string>());
-  const [working, setWorking] = useState(false);
-  const actionInProgress = useRef(false);
-  const [deleteTargets, setDeleteTargets] = useState<any[] | null>(null);
-
-  const exitSelection = () => { setSelectionMode(false); setSelectedIds(new Set()); };
-
-  useEffect(() => {
-    if (!selectionMode) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!actionInProgress.current) {
-        setSelectionMode(false);
-        setSelectedIds(new Set());
-      }
-      return true;
-    });
-    return () => subscription.remove();
-  }, [selectionMode]);
-
-  useEffect(() => {
-    if (preferencesError) showToast({ type: 'error', message: 'Could not load your saved notification settings. Please reopen this screen.' });
-  }, [preferencesError, showToast]);
+  const readNotificationIds = useRef(new Set<string>());
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -125,14 +92,12 @@ export default function NotificationsScreen() {
         const storedUser = await AsyncStorage.getItem('userData');
         if (storedUser) {
           const user = JSON.parse(storedUser);
-          if (!user.id) { setLoading(false); return; }
           setCurrentUserId(user.id?.toString());
           const role = user.role || (user.student_school_name ? 'student' : user.household_name ? 'household' : 'employer');
           setUserRole(role);
-        } else setLoading(false);
+        }
       } catch (e) {
         console.error('Error fetching user data:', e);
-        setLoading(false);
       }
     };
     fetchUserData();
@@ -145,9 +110,13 @@ export default function NotificationsScreen() {
     let unsubscribeChats = () => { };
     let unsubscribeAppNotifs = () => { };
 
-    const loadData = async (initial = false) => {
-      if (initial) setLoading(true);
+    const loadData = async () => {
+      setLoading(true);
       try {
+        const readNotifsString = await AsyncStorage.getItem('read_notifications');
+        const readNotifsIds: string[] = readNotifsString ? JSON.parse(readNotifsString) : [];
+        readNotificationIds.current = new Set(readNotifsIds);
+
         // 1. Fetch Backend API Notifications base sa user role
         if (userRole === 'student') {
           const studentNotifs: any[] = [];
@@ -162,15 +131,13 @@ export default function NotificationsScreen() {
               const hasUploadedDocs = !!profile.school_id || !!profile.coe;
 
               const notifId = 'student_verification_status';
-              const verificationState = isVerified ? 'verified' : isRejected ? `rejected:${profile.rejection_reason}` : hasUploadedDocs ? 'pending' : 'required';
-              const ms = await getVerificationNotificationTimestamp(currentUserId, verificationState,
-                getTimestampMs(profile.updated_at || profile.created_at));
+              const isLocallyRead = readNotifsIds.includes(notifId);
+              const ms = getTimestampMs(profile.updated_at || profile.created_at) || (Date.now() - 3600000);
 
               if (isVerified) {
                 studentNotifs.push({
                   id: notifId,
                   title: 'Student Account Verified',
-                  isStatusSummary: true,
                   message: 'Your student credentials have been verified! You can now apply for jobs.',
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
@@ -184,7 +151,7 @@ export default function NotificationsScreen() {
                   message: `Reason: ${profile.rejection_reason}. Tap here to re-upload your documents.`,
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
-                  read: false,
+                  read: isLocallyRead,
                   type: 'verification',
                 });
               } else if (hasUploadedDocs) {
@@ -194,7 +161,7 @@ export default function NotificationsScreen() {
                   message: 'Your student documents are currently being reviewed by Admin/AI.',
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
-                  read: false,
+                  read: isLocallyRead,
                   type: 'verification',
                 });
               }
@@ -209,6 +176,7 @@ export default function NotificationsScreen() {
             if (isMounted && res.data && res.data.applications) {
               const list = res.data.applications.map((app: any) => {
                 const notifId = `app_${app.id}`;
+                const isLocallyRead = readNotifsIds.includes(notifId);
                 const ms = getTimestampMs(app.updated_at || app.created_at);
 
                 const statusText = app.status === 'interview'
@@ -251,7 +219,7 @@ export default function NotificationsScreen() {
                   message: messageText,
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
-                  read: app.status === 'pending',
+                  read: isLocallyRead || app.status !== 'pending',
                   type: 'application_status',
                   targetId: app.id,
                   rawApplication: app,
@@ -279,15 +247,13 @@ export default function NotificationsScreen() {
               const hasUploadedDocs = !!profile.valid_id_path || !!profile.employer_certificate_path;
 
               const notifId = 'verification_status';
-              const verificationState = isVerified ? 'verified' : isRejected ? `rejected:${profile.rejection_reason}` : hasUploadedDocs ? 'pending' : 'required';
-              const ms = await getVerificationNotificationTimestamp(currentUserId, verificationState,
-                getTimestampMs(profile.updated_at || profile.created_at));
+              const isLocallyRead = readNotifsIds.includes(notifId);
+              const ms = getTimestampMs(profile.updated_at || profile.created_at) || (Date.now() - 3600000);
 
               if (isVerified) {
                 empNotifs.push({
                   id: notifId,
                   title: 'Account Verified',
-                  isStatusSummary: true,
                   message: 'Your account is verified! You can now hire workers.',
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
@@ -301,7 +267,7 @@ export default function NotificationsScreen() {
                   message: `Reason: ${profile.rejection_reason}.`,
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
-                  read: false,
+                  read: isLocallyRead,
                   type: 'verification',
                 });
               } else if (hasUploadedDocs) {
@@ -311,7 +277,7 @@ export default function NotificationsScreen() {
                   message: 'Your documents are being reviewed.',
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
-                  read: false,
+                  read: isLocallyRead,
                   type: 'verification',
                 });
               } else {
@@ -321,7 +287,7 @@ export default function NotificationsScreen() {
                   message: 'Not verified. Please upload required verification documents.',
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
-                  read: false,
+                  read: isLocallyRead,
                   type: 'verification',
                 });
               }
@@ -336,6 +302,7 @@ export default function NotificationsScreen() {
               const applicants = res.data.applicants || [];
               applicants.forEach((app: any) => {
                 const notifId = `app_${app.id}`;
+                const isLocallyRead = readNotifsIds.includes(notifId);
                 const ms = getTimestampMs(app.created_at || app.updated_at);
 
                 empNotifs.push({
@@ -344,7 +311,7 @@ export default function NotificationsScreen() {
                   message: `${app.student?.student_name || 'A student'} applied for "${app.job?.title || 'Job'}".`,
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
-                  read: app.status !== 'pending',
+                  read: isLocallyRead || app.status !== 'pending',
                   type: 'application',
                   targetId: app.id,
                   applicationId: app.id,
@@ -363,13 +330,6 @@ export default function NotificationsScreen() {
           }
         }
 
-      } catch (error) {
-        console.error('Error loading notification summaries:', error);
-        if (isMounted) setLoading(false);
-      }
-    };
-    const listenToNotifications = () => {
-      try {
         // 2. Real-time Listener para sa Firestore app_notifications
         try {
           const notifsRef = collection(db, APP_NOTIFICATIONS_COLLECTION);
@@ -382,9 +342,9 @@ export default function NotificationsScreen() {
               const notifs: any[] = [];
               snapshot.docs.forEach((docSnap) => {
                 const data = docSnap.data();
-                if (data.type === NOTIFICATION_DISMISSAL_TYPE) return;
                 const ms = getTimestampMs(data.created_at);
                 const notifId = `firestore_${docSnap.id}`;
+                const isLocallyRead = readNotificationIds.current.has(notifId) || data.read === true;
 
                 notifs.push({
                   id: notifId,
@@ -392,7 +352,7 @@ export default function NotificationsScreen() {
                   message: data.body || '',
                   timestamp: formatNotificationTime(ms),
                   timestampMs: ms,
-                  read: data.read === true,
+                  read: isLocallyRead,
                   type: data.type || 'application_status',
                   targetId: data.target_id,
                   applicationId: data.application_id,
@@ -537,26 +497,18 @@ export default function NotificationsScreen() {
       }
     };
 
-    void loadData(true);
-    listenToNotifications();
-    const stopRefresh = startApplicationRefresh(() => loadData(), { topics: ['applications', 'profile'] });
+    loadData();
 
     return () => {
       isMounted = false;
-      stopRefresh();
       unsubscribeChats();
       unsubscribeAppNotifs();
     };
   }, [currentUserId, userRole]);
 
   const combinedNotifications = useMemo(
-    () => mergeNotificationSources(
-      applyNotificationPreferences(apiNotifications, preferences),
-      applyNotificationPreferences(liveAppNotifications, preferences),
-      applyNotificationPreferences(chatNotifications, preferences),
-      applyNotificationPreferences(announcements.map(item => ({ ...item, timestamp: formatNotificationTime(item.timestampMs || 0) })), preferences),
-    ),
-    [apiNotifications, liveAppNotifications, chatNotifications, announcements, preferences]
+    () => mergeNotificationSources(apiNotifications, liveAppNotifications, chatNotifications),
+    [apiNotifications, liveAppNotifications, chatNotifications]
   );
 
   // Filtered list base sa piniling tab
@@ -571,7 +523,7 @@ export default function NotificationsScreen() {
     }
     if (activeTab === 'updates') {
       return combinedNotifications.filter(
-        (n) => n.type === 'verification' || n.type === 'general' || n.type === 'new_job' || n.type === 'announcement'
+        (n) => n.type === 'verification' || n.type === 'general' || n.type === 'new_job'
       );
     }
     return combinedNotifications;
@@ -580,24 +532,41 @@ export default function NotificationsScreen() {
   const unreadCount = combinedNotifications.filter((n) => !n.read).length;
   const appCount = combinedNotifications.filter((n) => n.type === 'application' || n.type === 'application_status').length;
   const msgCount = combinedNotifications.filter((n) => n.type === 'message').length;
-  const updateCount = combinedNotifications.filter((n) => n.type === 'verification' || n.type === 'general' || n.type === 'new_job' || n.type === 'announcement').length;
+  const updateCount = combinedNotifications.filter((n) => n.type === 'verification' || n.type === 'general' || n.type === 'new_job').length;
 
   const handleNotificationPress = async (notification: any) => {
-    if (actionInProgress.current || !currentUserId) return;
-    if (selectionMode) {
-      toggleSelection(notification.id);
-      return;
-    }
+    const idsToMark: string[] = notification.mergedIds || [notification.id];
+    idsToMark.forEach((id) => readNotificationIds.current.add(id));
     try {
-      await saveNotificationAction(currentUserId, 'read', getActionSources([notification]));
+      const readNotifsString = await AsyncStorage.getItem('read_notifications');
+      const readNotifsIds: string[] = readNotifsString ? JSON.parse(readNotifsString) : [];
+
+      let changed = false;
+      idsToMark.forEach((id) => {
+        if (!readNotifsIds.includes(id)) {
+          readNotifsIds.push(id);
+          changed = true;
+        }
+      });
+
+      if (changed) {
+        await AsyncStorage.setItem('read_notifications', JSON.stringify(readNotifsIds));
+      }
     } catch (e) {
       console.error('Error saving read notification status:', e);
-      showToast({ type: 'error', message: 'Could not mark the notification as read. Please try again.' });
     }
 
-    if (notification.type === 'announcement') {
-      setOpenedAnnouncement(notification);
-    } else if (notification.type === 'message') {
+    setApiNotifications((prev) =>
+      prev.map((n) => (idsToMark.includes(n.id) ? { ...n, read: true } : n))
+    );
+    setLiveAppNotifications((prev) =>
+      prev.map((n) => (idsToMark.includes(n.id) ? { ...n, read: true } : n))
+    );
+    setChatNotifications((prev) =>
+      prev.map((n) => (idsToMark.includes(n.id) ? { ...n, read: true } : n))
+    );
+
+    if (notification.type === 'message') {
       if (currentUserId) {
         await markChatAsRead(notification.targetId, String(currentUserId));
       }
@@ -632,64 +601,24 @@ export default function NotificationsScreen() {
   };
 
   const handleMarkAllRead = async () => {
-    if (!currentUserId || actionInProgress.current || preferencesError) return;
-    actionInProgress.current = true;
-    setWorking(true);
     try {
-      await saveNotificationAction(currentUserId, 'read', getActionSources(combinedNotifications));
-      showToast({ type: 'success', message: 'All notifications marked as read.' });
+      const allIds: string[] = [];
+      combinedNotifications.forEach((n) => {
+        if (Array.isArray(n.mergedIds)) {
+          allIds.push(...n.mergedIds);
+        } else if (n.id) {
+          allIds.push(n.id);
+        }
+      });
+      allIds.forEach((id) => readNotificationIds.current.add(id));
+      await AsyncStorage.setItem('read_notifications', JSON.stringify(Array.from(new Set(allIds))));
     } catch (e) {
       console.error('Error marking all as read:', e);
-      showToast({ type: 'error', message: 'Could not mark notifications as read. Please try again.' });
-    } finally {
-      actionInProgress.current = false;
-      setWorking(false);
     }
-  };
 
-  const getActionSources = (items: any[]) => getNotificationActionSources(items, [
-    ...apiNotifications, ...liveAppNotifications, ...chatNotifications, ...announcements,
-  ]);
-
-  const toggleSelection = (id: string) => {
-    if (actionInProgress.current) return;
-    setSelectedIds(previous => {
-      const next = new Set(previous);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const selectedNotifications = combinedNotifications.filter(item => selectedIds.has(item.id));
-  const selectedCount = selectedNotifications.length;
-  const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedIds.has(item.id));
-  const screenLoading = loading || (!!currentUserId && !preferencesReady);
-  const actionsDisabled = screenLoading || working || !!preferencesError;
-
-  const handleDeleteSelected = async () => {
-    if (!currentUserId || !deleteTargets || actionInProgress.current || preferencesError) return;
-    const targets = deleteTargets;
-    setDeleteTargets(null);
-    actionInProgress.current = true;
-    setWorking(true);
-    try {
-      const result = await deleteNotificationSources(currentUserId, targets);
-      if (result.failedIds.length) {
-        showToast({ type: 'error', message: result.deletedIds.length
-          ? 'Some notifications could not be deleted. Please retry the remaining notifications.'
-          : 'Could not delete notifications. Check your connection and try again.' });
-        return;
-      }
-      exitSelection();
-      showToast({ type: 'success', title: 'Notifications deleted', message: 'Selected notifications have been removed.' });
-    } catch (error) {
-      console.error('Error deleting notifications:', error);
-      showToast({ type: 'error', message: 'Could not delete notifications. Your selection has been kept. Please try again.' });
-    } finally {
-      actionInProgress.current = false;
-      setWorking(false);
-    }
+    setApiNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setLiveAppNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setChatNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const filterTabs: { key: FilterTab; label: string; count: number; icon: React.ComponentProps<typeof MaterialIcons>['name'] }[] = [
@@ -698,6 +627,7 @@ export default function NotificationsScreen() {
     { key: 'messages', label: 'Messages', count: msgCount, icon: 'chat-bubble-outline' },
     { key: 'updates', label: 'Updates', count: updateCount, icon: 'info-outline' },
   ];
+  const accentSurface = isDark ? colors.primary + '1F' : '#FEF2F2';
 
   return (
     <View style={{ backgroundColor: colors.background }} className="flex-1">
@@ -705,48 +635,34 @@ export default function NotificationsScreen() {
       <View className="w-full max-w-2xl self-center px-5 pb-3" style={{ paddingTop: insets.top + 8 }}>
         <View className="flex-row items-center gap-3">
           <TouchableOpacity
-            onPress={() => { if (!working) { if (selectionMode) exitSelection(); else router.back(); } }}
-            disabled={working}
+            onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel={selectionMode ? 'Cancel selection' : 'Go back'}
-            className="h-11 w-11 items-center justify-center"
+            accessibilityLabel="Go back"
+            className="h-11 w-11 items-center justify-center rounded-2xl border"
+            style={{ backgroundColor: colors.surface, borderColor: colors.border }}
           >
             <MaterialIcons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
-          <Text style={{ color: colors.text }} className="flex-1 text-xl font-bold">{selectionMode ? `${selectedCount} selected` : 'Notifications'}</Text>
-          {combinedNotifications.length > 0 && <TouchableOpacity
-            onPress={() => {
-              if (!selectionMode) { setSelectionMode(true); return; }
-              setSelectedIds(new Set(allVisibleSelected ? [] : filteredList.map(item => item.id)));
-            }}
-            disabled={actionsDisabled}
-            accessibilityRole="button"
-            accessibilityLabel={selectionMode ? allVisibleSelected ? 'Deselect all notifications in this filter' : 'Select all notifications in this filter' : 'Select notifications'}
-            className="min-h-11 items-center justify-center px-2"
-          >
-            <Text className="text-xs font-semibold" style={{ color: actionsDisabled ? colors.textSecondary : colors.accent }}>{selectionMode ? allVisibleSelected ? 'Deselect all' : 'Select all' : 'Select'}</Text>
-          </TouchableOpacity>}
+          <Text style={{ color: colors.text }} className="flex-1 text-xl font-bold">Notifications</Text>
         </View>
         <View className="mt-4 flex-row items-center justify-between gap-3">
           <View className="flex-1 flex-row items-center gap-2">
             <View className="h-2 w-2 rounded-full" style={{ backgroundColor: unreadCount > 0 ? colors.accent : colors.textSecondary }} />
             <Text style={{ color: colors.textSecondary }} className="flex-1 text-xs">
-              {selectionMode ? 'Tap notifications to select.' : screenLoading ? 'Loading your updates...' : unreadCount > 0 ? unreadCount + ' unread notification' + (unreadCount === 1 ? '' : 's') : "You're all caught up"}
+              {loading ? 'Loading your updates...' : unreadCount > 0 ? unreadCount + ' unread notification' + (unreadCount === 1 ? '' : 's') : "You're all caught up"}
             </Text>
           </View>
           <TouchableOpacity
-            onPress={() => {
-              if (selectionMode) setDeleteTargets(getActionSources(selectedNotifications));
-              else void handleMarkAllRead();
-            }}
-            disabled={actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0)}
+            onPress={handleMarkAllRead}
+            disabled={loading || unreadCount === 0}
             accessibilityRole="button"
-            accessibilityLabel={selectionMode ? `Delete ${selectedCount} selected notifications` : 'Mark all notifications as read'}
-            accessibilityState={{ disabled: actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0), busy: working }}
+            accessibilityLabel="Mark all notifications as read"
+            accessibilityState={{ disabled: loading || unreadCount === 0 }}
             className="min-h-11 flex-row items-center gap-1.5 rounded-xl px-3"
+            style={{ backgroundColor: unreadCount > 0 ? accentSurface : 'transparent' }}
           >
-            {working ? <ActivityIndicator size="small" color={colors.accent} /> : <MaterialIcons name={selectionMode ? 'delete-outline' : 'done-all'} size={19} color={actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0) ? colors.textSecondary : colors.accent} />}
-            <Text style={{ color: actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0) ? colors.textSecondary : colors.accent }} className="text-xs font-semibold">{selectionMode ? 'Delete' : 'Mark all read'}</Text>
+            <MaterialIcons name="done-all" size={17} color={unreadCount > 0 ? colors.accent : colors.textSecondary} />
+            <Text style={{ color: unreadCount > 0 ? colors.accent : colors.textSecondary }} className="text-xs font-semibold">Mark all read</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -758,8 +674,7 @@ export default function NotificationsScreen() {
             return (
               <TouchableOpacity
                 key={tab.key}
-                onPress={() => { setActiveTab(tab.key); exitSelection(); }}
-                disabled={working}
+                onPress={() => setActiveTab(tab.key)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 accessibilityLabel={tab.label + ', ' + tab.count + ' notifications'}
@@ -777,10 +692,7 @@ export default function NotificationsScreen() {
         </ScrollView>
       </View>
 
-      {announcementsError && <TouchableOpacity onPress={retryAnnouncements} accessibilityRole="button" className="mx-5 mb-2 rounded-xl p-3" style={{ backgroundColor: colors.surface }}>
-        <Text className="text-xs" style={{ color: colors.accent }}>Could not refresh announcements. Tap to retry.</Text>
-      </TouchableOpacity>}
-      {screenLoading ? (
+      {loading ? (
         <View className="flex-1 items-center justify-center gap-3">
           <ActivityIndicator size="small" color={colors.accent} />
           <Text className="text-xs" style={{ color: colors.textSecondary }}>Getting your notifications...</Text>
@@ -789,17 +701,13 @@ export default function NotificationsScreen() {
         <FlatList
           className="flex-1"
           data={filteredList}
-          extraData={{ selectionMode, selectedIds, working }}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerClassName="w-full max-w-2xl self-center px-5 pt-5"
           contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }}
           ListHeaderComponent={filteredList.length > 0 ? (
             <View className="mb-4 flex-row items-center justify-between gap-3">
-              <View className="flex-1">
-                <Text style={{ color: colors.text }} className="text-sm font-semibold">Latest activity</Text>
-                {!selectionMode && <Text className="mt-1 text-[11px]" style={{ color: colors.textSecondary }}>Long press to select notifications</Text>}
-              </View>
+              <Text style={{ color: colors.text }} className="text-sm font-semibold">Latest activity</Text>
               <View className="flex-row items-center gap-1">
                 <MaterialIcons name="arrow-downward" size={13} color={colors.textSecondary} />
                 <Text style={{ color: colors.textSecondary }} className="text-[11px]">Newest first</Text>
@@ -808,7 +716,7 @@ export default function NotificationsScreen() {
           ) : null}
           ListEmptyComponent={
             <View className="mt-8 items-center rounded-3xl border px-6 py-10" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-              <View className="h-16 w-16 items-center justify-center">
+              <View className="h-16 w-16 items-center justify-center rounded-2xl" style={{ backgroundColor: accentSurface }}>
                 <MaterialIcons name="notifications-none" size={30} color={colors.accent} />
               </View>
               <Text style={{ color: colors.text }} className="mt-5 text-center text-base font-semibold">
@@ -821,46 +729,9 @@ export default function NotificationsScreen() {
               </Text>
             </View>
           }
-          renderItem={({ item }) => <NotificationCard
-            notification={item}
-            selectionMode={selectionMode}
-            selected={selectedIds.has(item.id)}
-            disabled={working}
-            onPress={() => { void handleNotificationPress(item); }}
-            onLongPress={() => {
-              if (working) return;
-              setSelectionMode(true);
-              setSelectedIds(previous => new Set(previous).add(item.id));
-            }}
-          />}
+          renderItem={({ item }) => <NotificationCard notification={item} onPress={() => handleNotificationPress(item)} />}
         />
       )}
-      <Modal visible={openedAnnouncement !== null} transparent animationType="fade" onRequestClose={() => setOpenedAnnouncement(null)}>
-        <View className="flex-1 items-center justify-center bg-black/60 px-5" >
-          <View className="w-full max-w-2xl rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border, maxHeight: '85%' }}>
-            <Text className="mb-2 text-xs font-semibold" style={{ color: colors.accent }}>Announcement</Text>
-            <Text className="mb-3 text-lg font-bold" style={{ color: colors.text }}>{openedAnnouncement?.title}</Text>
-            <ScrollView className="shrink" showsVerticalScrollIndicator>
-              <Text className="text-sm leading-6" style={{ color: colors.textSecondary }}>{openedAnnouncement?.message}</Text>
-            </ScrollView>
-            <TouchableOpacity onPress={() => setOpenedAnnouncement(null)} accessibilityRole="button" className="mt-5 min-h-12 items-center justify-center rounded-xl" style={{ backgroundColor: colors.primary }}>
-              <Text className="font-semibold text-white">Close</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-      <NotificationModal
-        visible={deleteTargets !== null}
-        title="Delete selected notifications?"
-        message="Delete these notifications from your account? Your applications and conversations will stay available."
-        iconName="delete-outline"
-        primaryButtonText="Delete"
-        onPrimaryPress={() => { void handleDeleteSelected(); }}
-        secondaryButtonText="Cancel"
-        onSecondaryPress={() => setDeleteTargets(null)}
-        onRequestClose={() => setDeleteTargets(null)}
-        onBackdropPress={() => setDeleteTargets(null)}
-      />
     </View>
   );
 }

@@ -11,7 +11,6 @@ export interface NotificationFeedItem {
   firestoreDocId?: string;
   mergedIds?: string[];
   read?: boolean;
-  isStatusSummary?: boolean;
   timestampMs?: number;
   timestamp?: string;
 }
@@ -112,9 +111,5 @@ export function mergeNotificationSources<T extends NotificationFeedItem>(...sour
       });
     }
   }
-  // A completed profile-status summary is background information. Keep actual
-  // activity first even when the profile's latest edit is newer than its alerts.
-  const summaryRank = (item: NotificationFeedItem) => Number(item.isStatusSummary === true && !item.firestoreDocId);
-  return Array.from(map.values()).sort((a, b) =>
-    summaryRank(a) - summaryRank(b) || (b.timestampMs || 0) - (a.timestampMs || 0));
+  return Array.from(map.values()).sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
 }
