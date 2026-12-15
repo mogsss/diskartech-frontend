@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable,
+  AccessibilityInfo, Animated, Easing, Modal, PanResponder, Platform, Pressable,
   ScrollView, StatusBar as RNStatusBar, StyleSheet, Switch, Text,
   TouchableOpacity, useWindowDimensions, View,
 } from 'react-native';
@@ -161,13 +161,6 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
         opacity: progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.8, 1, 1] }),
         transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth, 0] }) }],
       }]}>
-        <View style={styles.brandRow}>
-          <View style={styles.brand}>
-            <Image source={require('../../../assets/images/diskartech-watermark.png')} accessible={false} resizeMode="contain" style={styles.logo} />
-            <Text style={[styles.brandName, { color: Colors.primary }]}>DiskarTech</Text>
-          </View>
-        </View>
-
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="View your profile" disabled={!navigation.profileRoute}
           onPress={() => navigation.profileRoute && navigate(navigation.profileRoute)} activeOpacity={0.75}
           style={[styles.identity, { borderBottomColor: colors.border }]}>
@@ -211,10 +204,6 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
 const styles = StyleSheet.create({
   overlay: { flex: 1, flexDirection: 'row' },
   drawer: { height: '100%', shadowColor: '#000000', shadowOffset: { width: 6, height: 0 }, shadowOpacity: 0.16, shadowRadius: 18, elevation: 18 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 42 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  logo: { width: 26, height: 26, tintColor: Colors.primary },
-  brandName: { fontSize: 18, lineHeight: 26, fontWeight: '700', letterSpacing: -0.4 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
   identityText: { flex: 1, minWidth: 0, gap: 4 },
   name: { fontSize: 14, lineHeight: 21, fontWeight: '600' },
