@@ -24,9 +24,10 @@ import BusinessTypeModal from '@/components/employer/modals/BusinessTypeModal';
 import HirerProfileForm from '@/components/employer/profile/HirerProfileForm';
 import StudentProfileForm from '@/components/student/StudentProfileForm';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { studentProfileTheme } from '@/constants/studentProfileTokens';
 
 export default function EditProfileScreen() {
-  const { colors } = useDarkMode();
+  const { colors, isDark } = useDarkMode();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const { formScrollRef, formScrollProps, inputNavigation, resetKeyboard } = useRegistrationKeyboard<
@@ -34,6 +35,7 @@ export default function EditProfileScreen() {
   >();
 
   const [role, setRole] = useState<'student' | 'employer' | 'household'>('student');
+  const profileTheme = studentProfileTheme(colors, isDark);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -311,12 +313,12 @@ export default function EditProfileScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <SafeStatusBar backgroundColor={colors.surface} />
+      <SafeStatusBar backgroundColor={colors.surface} darkBackgroundColor={colors.surface} />
 
       <View className="border-b" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
         <View className="w-full max-w-2xl self-center px-5 pt-1 pb-3 flex-row items-center gap-3">
-          <TouchableOpacity onPress={() => router.back()} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Go back to profile" accessibilityState={{ disabled: saving }} className="w-11 h-11 items-center justify-center" style={{ opacity: saving ? 0.5 : 1 }}><MaterialIcons name="arrow-back" size={23} color={colors.text} /></TouchableOpacity>
-          <View className="flex-1"><Text className="text-lg font-bold leading-7" style={{ color: colors.text }}>Edit profile</Text><Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>{role === 'student' ? 'Student account' : role === 'employer' ? 'Business account' : 'Household account'}</Text></View>
+          <TouchableOpacity onPress={() => router.back()} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Go back to profile" accessibilityState={{ disabled: saving }} className="w-12 h-12 items-center justify-center" style={{ opacity: saving ? 0.5 : 1 }}><MaterialIcons name="arrow-back" size={23} color={colors.text} accessible={false} /></TouchableOpacity>
+          <View className="flex-1"><Text style={{ fontSize: 20, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4, color: colors.text }}>Edit profile</Text></View>
         </View>
       </View>
 
@@ -332,6 +334,7 @@ export default function EditProfileScreen() {
           automaticallyAdjustKeyboardInsets={false}
           showsVerticalScrollIndicator={false}
           contentContainerClassName="w-full max-w-2xl self-center px-5 pt-5 pb-6"
+          contentContainerStyle={{ maxWidth: 720, paddingHorizontal: 12, paddingTop: 16, paddingBottom: 24 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
@@ -371,8 +374,9 @@ export default function EditProfileScreen() {
             />
           )}
         </ScrollView>
-        <View className="border-t" style={{ backgroundColor: colors.surface, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) }}>
-          <View className="w-full max-w-2xl self-center px-5 pt-3 flex-row items-stretch gap-3">
+        <View style={{ backgroundColor: colors.background, paddingBottom: Math.max(insets.bottom, 12), paddingHorizontal: 12, paddingTop: 8 }}>
+          <View className="w-full self-center flex-row items-stretch gap-2"
+            style={{ maxWidth: 720, padding: 8, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: isDark ? 0.15 : 0.06, shadowRadius: 12, elevation: 3 }}>
             <TouchableOpacity
               onPress={() => router.back()}
               disabled={saving}
@@ -381,9 +385,9 @@ export default function EditProfileScreen() {
               accessibilityLabel="Cancel profile changes"
               accessibilityState={{ disabled: saving }}
               className="rounded-xl px-4 items-center justify-center"
-              style={{ minHeight: 52, minWidth: 84, opacity: saving ? 0.5 : 1 }}
+              style={{ minHeight: 52, minWidth: 84, opacity: saving ? 0.5 : 1, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: profileTheme.primary }}
             >
-              <Text className="text-sm font-semibold leading-5" style={{ color: colors.textSecondary }}>Cancel</Text>
+              <Text className="text-sm font-semibold leading-5" style={{ color: profileTheme.primary }}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={handleSave}
@@ -393,12 +397,13 @@ export default function EditProfileScreen() {
               accessibilityLabel={saving ? 'Saving profile changes' : 'Save profile changes'}
               accessibilityState={{ disabled: saving, busy: saving }}
               className="flex-1 min-w-0 rounded-xl px-4 py-3 flex-row items-center justify-center gap-2"
-              style={{ minHeight: 52, backgroundColor: colors.primary, opacity: saving ? 0.65 : 1 }}
+              style={{ minHeight: 52, backgroundColor: profileTheme.actionBackground, opacity: saving ? 0.65 : 1, borderRadius: 14 }}
             >
               {saving && <ActivityIndicator size="small" color="#FFFFFF" />}
               <Text className="text-sm font-semibold leading-5 text-center" style={{ color: '#FFFFFF', flexShrink: 1 }}>
                 {saving ? 'Saving…' : 'Save changes'}
               </Text>
+              {!saving && <MaterialIcons name="arrow-forward" size={20} color={profileTheme.primaryForeground} accessible={false} />}
             </TouchableOpacity>
           </View>
         </View>

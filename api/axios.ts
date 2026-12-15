@@ -36,6 +36,11 @@ api.interceptors.request.use(
     const token = await AsyncStorage.getItem('userToken');
     // Screens retained in the navigation stack must not send anonymous refreshes after logout.
     if (!token) throw new CanceledError('No active session.', config);
+    // DARA pins each request to the session that owns its conversation.
+    if (config.url?.startsWith('/support/') && config.headers.Authorization
+      && config.headers.Authorization !== `Bearer ${token}`) {
+      throw new CanceledError('DARA session changed.', config);
+    }
     config.headers.Authorization = `Bearer ${token}`;
     return config;
   },

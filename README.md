@@ -2,6 +2,8 @@
 
 **Smart Jobs for Smart Students.**
 
+For the Android development build and live refresh, see [Local development](docs/development-client.md).
+
 DiskarTech is a mobile-based job matching platform that connects working students with verified local employers offering part-time, flexible, and student-friendly jobs.
 
 > ⚠️ **Frontend Only** — This project contains only the UI. No backend, database, Firebase, authentication logic, or API calls. All data is realistic mock data, ready for future backend integration.

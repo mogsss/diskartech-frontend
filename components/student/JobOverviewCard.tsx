@@ -41,7 +41,7 @@ export default function JobOverviewCard({ job, cleanDays, embedded }: JobOvervie
     ? `${schedule.days.length} work ${schedule.days.length === 1 ? 'day' : 'days'}${schedule.slots.length ? ` · ${hours} hrs/week` : ''}`
     : days;
   const description = job.description || 'No description provided for this opening.';
-  const accent = isDark ? colors.accent : '#B91C1C';
+  const accent = isDark ? '#FF6666' : colors.primary;
   return (
     <ApplicationSection title="Job details" icon="work-outline" embedded={embedded}>
       <View className="mb-4">

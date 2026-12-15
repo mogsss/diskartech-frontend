@@ -11,15 +11,11 @@ export default function ApplicationSection({ title, icon, children, badge, embed
   embedded?: boolean;
   transparent?: boolean;
 }) {
-  const { colors, isDark } = useDarkMode();
+  const { colors } = useDarkMode();
   return (
     <View className={embedded ? 'border-t pt-4 mt-4' : 'mb-5'} style={embedded ? { borderTopColor: colors.border } : undefined}>
       <View className={embedded ? 'flex-row flex-wrap items-center gap-2 mb-3' : 'flex-row flex-wrap items-center gap-2 mb-2 px-1'}>
-        {embedded && (
-          <View className="w-7 h-7 rounded-lg items-center justify-center" style={{ backgroundColor: isDark ? 'rgba(220, 38, 38, 0.12)' : '#FEF2F2' }}>
-            <MaterialIcons name={icon} size={16} color={isDark ? colors.accent : '#B91C1C'} />
-          </View>
-        )}
+        <MaterialIcons name={icon} size={20} color={colors.primary} accessible={false} />
         <Text accessibilityRole="header" className="flex-1 text-sm font-semibold" style={{ color: colors.text }}>{title}</Text>
         {badge}
       </View>

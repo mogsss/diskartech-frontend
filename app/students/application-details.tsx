@@ -53,7 +53,7 @@ export default function StudentApplicationDetailsScreen() {
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
-  const accentColor = isDark ? colors.accent : '#B91C1C';
+  const accentColor = isDark ? '#FF6666' : colors.primary;
   const { applicationId } = useLocalSearchParams<{ applicationId?: string }>();
 
   const [application, setApplication] = useState<any>(null);
@@ -779,7 +779,6 @@ export default function StudentApplicationDetailsScreen() {
             accessibilityState={{ expanded: menuVisible, disabled: managingApplication, busy: managingApplication }}
             activeOpacity={0.7}
             className="w-11 h-11 rounded-xl items-center justify-center"
-            style={{ backgroundColor: isDark ? colors.background : '#F1F5F9' }}
           >
             {managingApplication ? <ActivityIndicator size="small" color={colors.text} /> : (
               <MaterialIcons name="more-vert" size={21} color={colors.text} />

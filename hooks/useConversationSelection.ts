@@ -70,6 +70,12 @@ export function useConversationSelection<T extends SelectableConversation>(userI
     setPending(selected.map(conversation => ({ ...conversation, sourceChats: getConversationSources(conversation).map(source => ({ ...source })) })));
   };
 
+  const requestDeleteConversation = (conversation: T) => {
+    if (deleting.current || !userId || pending || !conversations.some(item => item.id === conversation.id)) return;
+    Keyboard.dismiss();
+    setPending([{ ...conversation, sourceChats: getConversationSources(conversation).map(source => ({ ...source })) }]);
+  };
+
   const confirmDelete = async () => {
     if (!pending || !userId || deleting.current) return;
     const targets = pending;
@@ -81,6 +87,7 @@ export function useConversationSelection<T extends SelectableConversation>(userI
       if (!mounted.current) return;
       if (result.failedIds.length) {
         setSelectedIds(new Set(result.failedIds));
+        setMode(true);
         showToast({
           type: result.deletedIds.length ? 'warning' : 'error',
           title: result.deletedIds.length ? 'Some conversations could not be deleted' : 'Could not delete conversations',
@@ -92,7 +99,11 @@ export function useConversationSelection<T extends SelectableConversation>(userI
         showToast({ type: 'success', title: 'Conversations deleted', message: 'Selected conversations have been removed for you.' });
       }
     } catch {
-      if (mounted.current) showToast({ type: 'error', message: 'Could not delete conversations. Your selection has been kept. Please try again.' });
+      if (mounted.current) {
+        setSelectedIds(new Set(targets.flatMap(conversation => getConversationSources(conversation).map(source => source.id))));
+        setMode(true);
+        showToast({ type: 'error', message: 'Could not delete conversations. Your selection has been kept. Please try again.' });
+      }
     } finally {
       deleting.current = false;
       if (mounted.current) setBusy(false);
@@ -101,7 +112,7 @@ export function useConversationSelection<T extends SelectableConversation>(userI
 
   return {
     mode, busy, selectedCount: selected.length, isSelected, allVisibleSelected,
-    enter, exit, toggle, toggleAll, requestDelete, confirmDelete,
+    enter, exit, toggle, toggleAll, requestDelete, requestDeleteConversation, confirmDelete,
     confirmationVisible: pending !== null, confirmationCount: pending?.length || 0,
     cancelDelete: () => { if (!deleting.current) setPending(null); },
   };

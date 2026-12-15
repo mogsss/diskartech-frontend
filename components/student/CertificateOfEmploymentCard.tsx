@@ -18,7 +18,7 @@ export default function CertificateOfEmploymentCard({ certificateStatus, loading
   const { colors, isDark } = useDarkMode();
   const isApproved = certificateStatus === 'approved';
   const isRequested = certificateStatus === 'requested';
-  const accent = isDark ? colors.accent : '#B91C1C';
+  const accent = isDark ? '#FF6666' : colors.primary;
   const statusColor = isApproved ? (isDark ? '#6EE7B7' : '#047857') : colors.textSecondary;
   return (
     <ApplicationSection title="Certificate of employment" icon="workspace-premium" embedded={embedded}>

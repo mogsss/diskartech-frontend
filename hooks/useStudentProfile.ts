@@ -23,8 +23,8 @@ const getFilename = (path?: string) => {
 
 export function useStudentProfile() {
   const { showToast } = useToast();
-  const [studentName, setStudentName] = useState('Junnyl Mabini');
-  const [studentEmail, setStudentEmail] = useState('junnyl.mabini@example.com');
+  const [studentName, setStudentName] = useState('Student');
+  const [studentEmail, setStudentEmail] = useState('');
   const [school, setSchool] = useState('Not specified');
   const [course, setCourse] = useState('Not specified');
   const [yearLevel, setYearLevel] = useState('Not specified');
