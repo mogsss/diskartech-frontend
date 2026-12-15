@@ -7,7 +7,7 @@ import { Job } from '@/types';
 import ScheduleMatchNotice, { ScheduleMatch } from '@/components/schedule/ScheduleMatchNotice';
 import { getSalaryUnit } from '@/utils/jobRate';
 
-type HomeJob = Pick<Job,
+export type HomeJob = Pick<Job,
   'jobTitle' | 'companyName' | 'salary' | 'salary_type' | 'location' | 'distance' | 'schedule' |
   'category' | 'bookmarked' | 'isApplied' | 'applicants' |
   'skills' | 'requirements'

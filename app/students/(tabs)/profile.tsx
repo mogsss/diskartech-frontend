@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View, RefreshControl } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View, RefreshControl, StyleSheet } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import ProfileIdentityCard from '@/components/student/profile/ProfileIdentityCard';
+import ProfileSection from '@/components/student/profile/ProfileSection';
+import ProfileDocumentRow from '@/components/student/profile/ProfileDocumentRow';
+import { ExpandableDetailText } from '@/components/student/job-details/DetailDisclosure';
+import { studentProfileTheme, studentProfileTokens as tokens } from '@/constants/studentProfileTokens';
 import StudentTabBarSpacer from '@/components/student/StudentTabBarSpacer';
 import StudentHeaderActions from '@/components/student/StudentHeaderActions';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
@@ -22,7 +26,6 @@ import { getDocumentAnalysisStatus } from '@/utils/documentAnalysis';
 // Custom Hook natin!
 import { useStudentProfile } from '@/hooks/useStudentProfile';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { Colors } from '@/constants/colors';
 
 const menuItems = [
   { icon: 'verified', label: 'Verification Status', route: '/students/verification-status' },
@@ -34,6 +37,8 @@ const menuItems = [
 
 export default function ProfileScreen() {
   const { colors, isDark } = useDarkMode();
+  const theme = studentProfileTheme(colors, isDark);
+  const [activePanel, setActivePanel] = useState<'overview' | 'documents' | 'account'>('overview');
   const [refreshing, setRefreshing] = useState(false);
   const [isDrawerVisible, setDrawerVisible] = useState(false);
   const [scheduleExpanded, setScheduleExpanded] = useState(false);
@@ -101,11 +106,13 @@ export default function ProfileScreen() {
     }
   };
 
-  const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
-  const accentText = isDark ? colors.accent : colors.primary;
-  const subtle = isDark ? '#263449' : '#F1F5F9';
+  const accentSurface = theme.accentSurface;
+  const accentText = theme.primary;
+  const subtle = theme.accentSurface;
+  const statusPalette = tokens.status[isDark ? 'dark' : 'light'];
   const validSkills = skills.filter((skill) => typeof skill === 'string' && skill.trim());
   const displayRating = Number.isFinite(rating) ? Math.max(0, Math.min(rating, 5)) : 0;
+  const documentCount = (['student_resume_raw', 'school_id_raw', 'coe_raw'] as const).filter(key => Boolean(uploadedDocs[key])).length;
 
   const handleAddSkill = () => {
     if (skills.length >= 5) {
@@ -118,25 +125,12 @@ export default function ProfileScreen() {
     setAddSkillModalVisible(true);
   };
 
-  const renderSectionHeader = (title: string, description: string, action: string, onPress: () => void, icon: keyof typeof MaterialIcons.glyphMap = 'edit', accentTitle = false) => (
-    <View className="flex-row items-center justify-between gap-3 mb-2 px-1">
-      <View className="flex-1">
-        <Text accessibilityRole="header" className="text-sm font-semibold leading-5" style={{ color: accentTitle ? Colors.primary : colors.text }}>{title}</Text>
-        <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{description}</Text>
-      </View>
-      <TouchableOpacity onPress={onPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`${action} ${title}`} className="min-h-12 flex-row items-center gap-1.5 px-3">
-        <MaterialIcons name={icon} size={16} color={Colors.primary} />
-        <Text className="text-xs font-semibold" style={{ color: Colors.primary }}>{action}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
   const renderInfoRow = (icon: keyof typeof MaterialIcons.glyphMap, label: string, value: string) => (
-    <View className="flex-row items-start gap-3 py-3">
-      <View className="w-10 h-10 items-center justify-center"><MaterialIcons name={icon} size={19} color={accentText} /></View>
-      <View className="flex-1">
-        <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>{label}</Text>
-        <Text className="text-sm font-medium leading-6 mt-0.5" style={{ color: colors.text }}>{String(value || 'Not specified')}</Text>
+    <View key={label} style={[styles.infoRow, { borderBottomColor: theme.border }]}>
+      <MaterialIcons name={icon} size={20} color={theme.mutedForeground} accessible={false} style={{ marginTop: 3 }} />
+      <View style={{ flex: 1, gap: tokens.space.tiny }}>
+        <Text style={[tokens.type.label, { color: theme.mutedForeground }]}>{label}</Text>
+        <ExpandableDetailText text={String(value || 'Not specified')} lines={2} style={{ ...tokens.type.body, color: theme.foreground }} />
       </View>
     </View>
   );
@@ -147,128 +141,122 @@ export default function ProfileScreen() {
     const uploaded = Boolean(rawPath);
     const verified = forVerification && isVerified && uploaded;
     const status = type === 'student_resume' ? null : getDocumentAnalysisStatus(type, uploaded, uploadedDocs[`${type}_ai_is_valid`]);
-    const documentColor = status?.verdict === 'invalid' ? accentText : status?.verdict === 'pending' ? (isDark ? '#FCD34D' : '#B45309') : uploaded ? (isDark ? '#6EE7B7' : '#047857') : colors.textSecondary;
+    const documentColor = status?.verdict === 'invalid' ? statusPalette.danger : status?.verdict === 'pending' ? statusPalette.warning : uploaded ? statusPalette.success : theme.mutedForeground;
     const documentIcon: keyof typeof MaterialIcons.glyphMap = status?.verdict === 'invalid' ? 'error-outline' : status?.verdict === 'pending' ? 'hourglass-empty' : uploaded ? 'check-circle-outline' : 'upload-file';
-    return (
-      <View className={type === 'student_resume' ? 'rounded-2xl border p-4' : 'rounded-2xl border p-4 mt-3'} style={{ borderColor: colors.border }}>
-        <View className="flex-row items-start gap-3">
-          <View className="w-10 h-10 items-center justify-center"><MaterialIcons name={icon} size={20} color={accentText} /></View>
-          <View className="flex-1">
-            <Text className="text-sm font-semibold leading-5" style={{ color: colors.text }}>{title}</Text>
-            <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }} numberOfLines={1}>{filename || 'No file uploaded'}</Text>
-          </View>
-        </View>
-        <View className="flex-row flex-wrap items-center justify-between gap-2 mt-3">
-          <View className="flex-row items-center gap-1.5 shrink">
-            <MaterialIcons name={documentIcon} size={16} color={documentColor} />
-            <Text className="text-xs font-medium leading-5 shrink" style={{ color: documentColor }}>{status?.label ?? (uploaded ? 'Uploaded' : 'Not uploaded')}</Text>
-          </View>
-          <View className="flex-row items-center gap-2">
-            {uploaded && <TouchableOpacity onPress={() => handleViewDocument(type, title, rawPath)} accessibilityRole="button" accessibilityLabel={`View ${title}`} activeOpacity={0.75} className="w-12 h-12 rounded-xl border items-center justify-center" style={{ borderColor: colors.border }}><MaterialIcons name="visibility" size={19} color={accentText} /></TouchableOpacity>}
-            {!verified && <TouchableOpacity onPress={() => handleUploadDocument(type, type === 'coe' ? 'COR/COE' : title)} disabled={uploadingDocument !== null} accessibilityRole="button" accessibilityLabel={`${uploaded ? 'Replace' : 'Upload'} ${title}`} accessibilityState={{ disabled: uploadingDocument !== null }} activeOpacity={0.75} className="min-h-12 flex-row items-center gap-1.5 px-3" style={{ opacity: uploadingDocument !== null ? 0.5 : 1 }}><MaterialIcons name={uploaded ? 'sync' : 'file-upload'} size={16} color={accentText} /><Text className="text-xs font-semibold" style={{ color: accentText }}>{uploaded ? 'Replace' : 'Upload'}</Text></TouchableOpacity>}
-          </View>
-        </View>
-      </View>
-    );
+    return <ProfileDocumentRow title={type === 'coe' ? 'COR / COE' : title} actionTitle={title} filename={filename} icon={icon}
+      statusLabel={status?.label ?? (uploaded ? 'Uploaded' : 'Not uploaded')} statusColor={documentColor} statusIcon={documentIcon}
+      uploaded={uploaded} locked={verified} busy={uploadingDocument !== null} divided={type !== 'student_resume'}
+      onView={() => handleViewDocument(type, title, rawPath)} onUpload={() => handleUploadDocument(type, type === 'coe' ? 'COR/COE' : title)} />;
   };
 
   return (
-    <View style={{ backgroundColor: colors.background }} className="flex-1">
-      <SafeStatusBar />
-      <View className="w-full max-w-2xl self-center shrink-0 px-6 pt-2 pb-3 flex-row items-center gap-3">
-        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" className="w-12 h-12 items-center justify-center"><MaterialIcons name="menu" size={23} color={colors.text} /></TouchableOpacity>
-        <View className="flex-1"><Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }}>Profile</Text></View>
+    <View style={{ backgroundColor: theme.card }} className="flex-1">
+      <SafeStatusBar backgroundColor={theme.card} darkBackgroundColor={theme.card} />
+      <View style={[styles.header, { borderBottomColor: theme.border }]}>
+        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" style={styles.headerButton}><MaterialIcons name="menu" size={22} color={theme.foreground} /></TouchableOpacity>
+        <Text style={{ flex: 1, fontSize: 20, fontWeight: '700', letterSpacing: -0.4, color: theme.foreground }}>My profile</Text>
         <StudentHeaderActions />
       </View>
-      <ScrollView className="flex-1" contentContainerClassName="w-full max-w-2xl self-center pt-2 pb-6" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}>
-        <View style={{ marginHorizontal: 12 }}>
-          <ProfileIdentityCard name={String(studentName || 'Student')} email={String(studentEmail || '')} avatar={profilePicUri}
-            location={String(location || '')} school={String(school || '')} verified={Boolean(isVerified)} rejected={Boolean(isRejected)}
-            rating={displayRating} reviewCount={reviewCount} photoBusy={uploadingProfilePicture || uploadingDocument !== null}
-            onPhoto={handleUploadProfilePic} onEdit={() => router.push('/edit-profile')}
-            onVerification={() => router.push('/students/verification-status')} />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}>
+        <ProfileIdentityCard name={String(studentName || 'Student')} email={String(studentEmail || '')} avatar={profilePicUri} school={school} location={location}
+          verified={Boolean(isVerified)} rejected={isRejected} rating={displayRating} reviewCount={reviewCount}
+          photoBusy={uploadingProfilePicture || uploadingDocument !== null} onPhoto={handleUploadProfilePic}
+          onEdit={() => router.push('/edit-profile')} onVerification={() => router.push('/students/verification-status')} />
+        <View accessibilityRole="tablist" style={[styles.panelTabs, { borderBottomColor: theme.border }]}>
+          {([{ key: 'overview', label: 'Overview' }, { key: 'documents', label: 'Documents' }, { key: 'account', label: 'Account' }] as const).map(panel => {
+            const selected = activePanel === panel.key;
+            return <TouchableOpacity key={panel.key} accessibilityRole="tab" accessibilityLabel={`${panel.label} section`}
+              accessibilityState={{ selected }} onPress={() => setActivePanel(panel.key)} activeOpacity={0.7}
+              style={[styles.panelTab, { borderBottomColor: selected ? theme.navigationAccent : 'transparent' }]}>
+              <Text style={[tokens.type.action, { color: selected ? theme.navigationAccent : theme.mutedForeground }]}>{panel.label}</Text>
+            </TouchableOpacity>;
+          })}
         </View>
 
-        <View className="mx-6 mb-5">
-          <View className="flex-row items-center justify-between gap-3 mb-2 px-1">
-            <View className="flex-1">
-              <Text accessibilityRole="header" className="text-sm font-semibold leading-5" style={{ color: colors.text }}>Documents & verification</Text>
-              <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{isVerified ? 'Keep your documents ready.' : 'Keep your documents ready. Verify your account to apply for jobs.'}</Text>
-            </View>
-            {!isVerified && (
-              <TouchableOpacity onPress={() => router.push('/students/verification-status')} activeOpacity={0.75} hitSlop={4} accessibilityRole="button" accessibilityLabel="View document verification status" className="w-12 h-12 items-center justify-center">
-                <MaterialIcons name="chevron-right" size={24} color={accentText} />
+
+        {activePanel === 'overview' && <>
+        <View style={styles.intro}>
+          <Text accessibilityRole="header" style={[styles.panelTitle, { color: theme.foreground }]}>A little about you</Text>
+          <Text style={[tokens.type.body, { color: theme.mutedForeground }]}>Your skills, your schedule, your next opportunity.</Text>
+        </View>
+        <ProfileSection title="Availability" icon="calendar-today" accentTitle description={availabilitySummary} action={hasSchedule ? 'Edit' : 'Add'} onAction={() => setAvailabilityModalVisible(true)} actionLabel="Edit Availability">
+          {availability.days.length > 0 && <View style={styles.dayList}>
+            {availability.days.map(day => <View key={day} style={[styles.dayBadge, { backgroundColor: subtle }]}><Text style={[tokens.type.label, { color: accentText, fontWeight: '600' }]}>{day}</Text></View>)}
+          </View>}
+          <TouchableOpacity onPress={() => hasSchedule ? setScheduleExpanded(value => !value) : setAvailabilityModalVisible(true)}
+            accessibilityRole="button" accessibilityLabel={hasSchedule ? 'Available schedule' : 'Add available schedule'}
+            accessibilityState={hasSchedule ? { expanded: scheduleExpanded } : undefined} aria-expanded={hasSchedule ? scheduleExpanded : undefined}
+            accessibilityHint={hasSchedule ? 'Show or hide your available hours for each day' : 'Choose your available days and hours'} activeOpacity={0.75} style={[styles.scheduleToggle, { backgroundColor: theme.muted }]}>
+            <MaterialIcons name={hasSchedule ? 'schedule' : 'add'} size={18} color={accentText} accessible={false} />
+            <Text style={[tokens.type.action, { flex: 1, color: theme.foreground }]}>{hasSchedule ? 'View weekly hours' : 'Choose days and hours'}</Text>
+            <MaterialIcons name={scheduleExpanded && hasSchedule ? 'expand-less' : 'expand-more'} size={20} color={theme.mutedForeground} accessible={false} />
+          </TouchableOpacity>
+          {!hasSchedule && <Text style={[tokens.type.label, { color: theme.mutedForeground }]}>Set your available hours to compare them with job schedules.</Text>}
+          {scheduleExpanded && hasSchedule && <View style={[styles.expandedSchedule, { borderTopColor: theme.border }]}>
+            <Text style={[tokens.type.label, { color: theme.mutedForeground, marginBottom: tokens.space.gap }]}>Weekly schedule - Philippine time</Text>
+            {availability.slots.length ? <WeeklyScheduleSummary slots={availability.slots} divided /> : <Text style={[tokens.type.body, { color: theme.foreground }]}>{formatScheduleText()}</Text>}
+          </View>}
+        </ProfileSection>
+
+        <ProfileSection title="Skills" icon="handyman" description={`${validSkills.length} of 5 skills added`} action="Add" onAction={handleAddSkill} actionLabel="Add Skills">
+          {validSkills.length > 0 ? <View style={styles.skillList}>{skills.map((skill, index) => {
+            if (typeof skill !== 'string' || !skill.trim()) return null;
+            return <View key={`${skill}-${index}`} style={[styles.skillChip, { borderColor: theme.border }]}>
+              <Text style={[tokens.type.label, { flexShrink: 1, color: theme.foreground }]}>{skill}</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove ${skill} skill`} onPress={() => handleSaveSkills(skills.filter((_, i) => i !== index))} activeOpacity={0.75} style={styles.removeSkill}>
+                <MaterialIcons name="close" size={16} color={theme.mutedForeground} accessible={false} />
               </TouchableOpacity>
-            )}
-          </View>
-          <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            {renderDocument('student_resume', 'Resume', 'description')}
-            {renderDocument('school_id', 'School ID', 'badge', true)}
-            {renderDocument('coe', 'COR/COE (Certificate of Enrolment/Registration)', 'insert-drive-file', true)}
-            {(uploadedDocs.school_id_raw || uploadedDocs.coe_raw) && <Text className="text-xs leading-5 mt-3" style={{ color: colors.textSecondary }}>AI checks help with review. Final account approval is by an admin.</Text>}
-            {isRejected && <View className="rounded-xl p-3 mt-4" style={{ backgroundColor: accentSurface }}><View className="flex-row items-center gap-2 mb-1"><Text className="text-xs font-semibold" style={{ color: accentText }}>Reason:</Text></View><Text className="text-xs leading-5" style={{ color: accentText }}>{rejectionReason}</Text></View>}
-          </View>
-        </View>
+            </View>;
+          })}</View> : <Text style={[tokens.type.body, { color: theme.mutedForeground }]}>Add skills that describe the work you can do.</Text>}
+        </ProfileSection>
 
-        <View className="mx-6 mb-5">
-          {renderSectionHeader('Student information', 'Your school and contact details.', 'Edit', () => router.push('/edit-profile'))}
-          <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
+        <ProfileSection title="Student information" icon="school" description="Your school and contact details">
+          <View>
             {renderInfoRow('school', 'School', school)}
             {renderInfoRow('menu-book', 'Course', course)}
             {renderInfoRow('format-list-numbered', 'Year level', yearLevel)}
+            {renderInfoRow('mail-outline', 'Email', studentEmail)}
             {renderInfoRow('location-on', 'Location', location)}
           </View>
-        </View>
+        </ProfileSection>
 
-        <View className="mx-6 mb-5">
-          {renderSectionHeader('Skills', 'Add up to 5 skills you want to be known for.', 'Add', handleAddSkill, 'add')}
-          <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            {validSkills.length > 0 ? <View className="flex-row flex-wrap gap-2">{skills.map((skill, index) => {
-              if (typeof skill !== 'string' || !skill.trim()) return null;
-              return <View key={`${skill}-${index}`} className="max-w-full flex-row items-center gap-1 rounded-xl pl-3 pr-1 py-1" style={{ backgroundColor: subtle }}><Text className="text-xs font-medium shrink" style={{ color: colors.text }}>{skill}</Text><TouchableOpacity onPress={() => handleSaveSkills(skills.filter((_, i) => i !== index))} activeOpacity={0.75} hitSlop={4} accessibilityRole="button" accessibilityLabel={`Remove ${skill} skill`} className="w-9 h-9 items-center justify-center rounded-lg"><MaterialIcons name="close" size={16} color={accentText} /></TouchableOpacity></View>;
-            })}</View> : <View className="flex-row items-center gap-3 rounded-xl p-3" style={{ backgroundColor: subtle }}><Text className="flex-1 text-xs leading-5" style={{ color: colors.textSecondary }}>No skills yet. Add your strengths to help employers find you.</Text></View>}
-          </View>
-        </View>
+        </>}
 
-        <View className="mx-6 mb-5">
-          {renderSectionHeader('Availability', 'Let employers know when you can work.', 'Edit', () => setAvailabilityModalVisible(true), 'edit', true)}
-          <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            <TouchableOpacity onPress={() => hasSchedule ? setScheduleExpanded(value => !value) : setAvailabilityModalVisible(true)}
-              accessibilityRole="button" accessibilityLabel={hasSchedule ? 'Available schedule' : 'Add available schedule'}
-              accessibilityState={hasSchedule ? { expanded: scheduleExpanded } : undefined}
-              accessibilityHint={hasSchedule ? 'Show or hide your available hours for each day' : 'Choose your available days and hours'}
-              activeOpacity={0.75} className="flex-row items-center gap-3" style={{ minHeight: 48 }}>
-              <View className="w-10 h-10 items-center justify-center"><MaterialIcons name="schedule" size={20} color={accentText} /></View>
-              <View className="flex-1">
-                <Text className="text-xs mb-1" style={{ color: colors.textSecondary }}>Available schedule</Text>
-                <Text className="text-sm font-medium leading-5" style={{ color: colors.text }}>{availabilitySummary}</Text>
-              </View>
-              <MaterialIcons name={hasSchedule ? (scheduleExpanded ? 'expand-less' : 'expand-more') : 'add'} size={22} color={accentText} />
-            </TouchableOpacity>
-            {scheduleExpanded && hasSchedule && <View className="mt-4 pt-4 border-t" style={{ borderColor: colors.border }}>
-              <Text className="text-xs mb-4" style={{ color: colors.textSecondary }}>Weekly schedule · Philippine time</Text>
-              {availability.slots.length
-                ? <WeeklyScheduleSummary slots={availability.slots} divided />
-                : <Text className="text-sm leading-6" style={{ color: colors.text }}>{formatScheduleText()}</Text>}
-            </View>}
-            <View className="mt-4 pt-4 border-t" style={{ borderColor: colors.border }}>
-              {renderInfoRow('work-outline', 'Preferred job type', 'Part-time')}
-            </View>
-          </View>
+        {activePanel === 'documents' && <>
+        <View style={styles.intro}>
+          <Text accessibilityRole="header" style={[styles.panelTitle, { color: theme.foreground }]}>Your credentials</Text>
+          <Text style={[tokens.type.body, { color: theme.mutedForeground }]}>Keep your resume and student documents together.</Text>
         </View>
+        <ProfileSection key={isVerified ? 'verified-documents' : 'pending-documents'} title="Documents & verification" icon="folder-open"
+          description={`${documentCount} of 3 documents uploaded`}
+          action={!isVerified ? 'Review' : undefined} onAction={!isVerified ? () => router.push('/students/verification-status') : undefined} actionLabel="View document verification status">
+          {renderDocument('student_resume', 'Resume', 'description')}
+          {renderDocument('school_id', 'School ID', 'badge', true)}
+          {renderDocument('coe', 'COR/COE (Certificate of Enrolment/Registration)', 'insert-drive-file', true)}
+          {(uploadedDocs.school_id_raw || uploadedDocs.coe_raw) && <Text style={[tokens.type.label, { marginTop: tokens.space.small, color: theme.mutedForeground }]}>AI document checks support the review. Final account approval is by an admin.</Text>}
+          {isRejected && <View style={{ backgroundColor: accentSurface, borderRadius: tokens.radius.control, padding: tokens.space.gap, marginTop: tokens.space.gap }}>
+            <Text style={[tokens.type.action, { color: statusPalette.danger, marginBottom: tokens.space.tiny }]}>Verification feedback</Text>
+            <ExpandableDetailText text={String(rejectionReason)} lines={3} style={{ ...tokens.type.label, color: statusPalette.danger }} />
+          </View>}
+        </ProfileSection>
 
-        <View className="mx-6">
-          <Text accessibilityRole="header" className="text-sm font-semibold mb-2 px-1" style={{ color: colors.text }}>Account & support</Text>
-          <View className="rounded-3xl border overflow-hidden" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            {menuItems.map((item, index) => (
-              <TouchableOpacity key={item.label} onPress={() => { if (item.danger) setLogoutModalVisible(true); else router.push(item.route as any); }} activeOpacity={0.75} accessibilityRole="button" className={index === menuItems.length - 1 ? 'flex-row items-center gap-3 px-5 py-4' : 'flex-row items-center gap-3 px-5 py-4 border-b'} style={{ borderColor: colors.border }}>
-                <View className="w-10 h-10 items-center justify-center"><MaterialIcons name={item.icon as keyof typeof MaterialIcons.glyphMap} size={20} color={accentText} /></View>
-                <Text className="flex-1 text-sm font-medium" style={{ color: item.danger ? accentText : colors.text }}>{item.label}</Text>
-                <MaterialIcons name="chevron-right" size={20} color={accentText} />
-              </TouchableOpacity>
-            ))}
-          </View>
+        </>}
+
+        {activePanel === 'account' && <>
+        <View style={styles.intro}>
+          <Text accessibilityRole="header" style={[styles.panelTitle, { color: theme.foreground }]}>Make it yours</Text>
+          <Text style={[tokens.type.body, { color: theme.mutedForeground }]}>Manage your account or find a helping hand.</Text>
         </View>
+        <ProfileSection title="Account & support" icon="settings" description="Verification, preferences and help">
+          {menuItems.map((item, index) => <TouchableOpacity key={item.label} onPress={() => { if (item.danger) setLogoutModalVisible(true); else router.push(item.route as any); }} activeOpacity={0.75}
+            accessibilityRole="button" accessibilityLabel={item.label} style={[styles.menuRow, index > 0 ? { borderTopWidth: 1, borderTopColor: theme.border } : undefined]}>
+            <MaterialIcons name={item.icon as keyof typeof MaterialIcons.glyphMap} size={22} color={item.danger ? theme.navigationAccent : theme.mutedForeground} accessible={false} />
+            <Text style={[tokens.type.body, { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500', color: item.danger ? theme.navigationAccent : theme.foreground }]}>{item.label}</Text>
+            <MaterialIcons name="chevron-right" size={18} color={theme.mutedForeground} accessible={false} />
+          </TouchableOpacity>)}
+        </ProfileSection>
+        </>}
         <StudentTabBarSpacer />
       </ScrollView>
       <LoadingModal visible={uploadingProfilePicture || uploadingDocument !== null} message={uploadingProfilePicture ? 'Uploading profile picture...' : uploadingDocument === 'student_resume' ? 'Uploading resume...' : 'Uploading verification document...'} />
@@ -332,3 +320,22 @@ export default function ProfileScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  intro: { gap: 6, marginBottom: 28 },
+  panelTitle: { fontSize: 23, lineHeight: 31, fontWeight: '700', letterSpacing: -0.5 },
+  panelTabs: { flexDirection: 'row', borderBottomWidth: 1, marginBottom: 28 },
+  panelTab: { flex: 1, minHeight: 52, paddingHorizontal: 4, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.small, paddingHorizontal: tokens.space.page, paddingBottom: tokens.space.small, maxWidth: tokens.contentWidth, width: '100%', alignSelf: 'center' },
+  headerButton: { width: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  content: { paddingHorizontal: tokens.space.page, paddingTop: tokens.space.gap, paddingBottom: tokens.space.small, maxWidth: tokens.contentWidth, width: '100%', alignSelf: 'center' },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space.gap, paddingVertical: tokens.space.gap, borderBottomWidth: 1 },
+  dayList: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.small },
+  dayBadge: { paddingHorizontal: tokens.space.gap, paddingVertical: tokens.space.small, borderRadius: tokens.radius.badge },
+  scheduleToggle: { ...tokens.control, paddingHorizontal: tokens.space.gap, paddingVertical: tokens.space.small, flexDirection: 'row', alignItems: 'center', gap: tokens.space.small, marginTop: tokens.space.gap, marginBottom: tokens.space.small },
+  expandedSchedule: { borderTopWidth: 1, paddingTop: tokens.space.card, marginTop: tokens.space.small },
+  skillList: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.small },
+  skillChip: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', borderRadius: tokens.radius.control, borderWidth: 1, paddingLeft: tokens.space.gap },
+  removeSkill: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  menuRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: tokens.space.gap, paddingVertical: tokens.space.gap },
+});

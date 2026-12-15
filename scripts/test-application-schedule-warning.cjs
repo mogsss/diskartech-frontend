@@ -32,8 +32,9 @@ function find(node, predicate) {
   return predicate(node) ? node : find(node.props?.children, predicate);
 }
 
-async function fixture(postResponse) {
+async function fixture(postResponse, overrides = {}) {
   const hooks = [], effects = [], requests = [], scrolls = [], routes = [], toasts = [];
+  const openedDirections = [];
   let cursor = 0, tree;
   const jsx = (type, props) => {
     if (props.ref) props.ref.current = { scrollTo: options => scrolls.push(options) };
@@ -53,16 +54,22 @@ async function fixture(postResponse) {
     },
   };
   let focused;
+  const homeTokens = load('constants/studentHomeTokens.ts', {});
+  const detailTokens = load('constants/jobDetailsTokens.ts', { './studentHomeTokens': homeTokens });
   const Screen = load('app/students/job-details.tsx', {
     react,
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': Object.fromEntries(['ScrollView', 'Text', 'TouchableOpacity', 'View', 'ActivityIndicator', 'Modal', 'Pressable', 'Image', 'Share'].map(name => [name, name])),
+    'react-native': { ...Object.fromEntries(['ScrollView', 'Text', 'TouchableOpacity', 'View', 'ActivityIndicator', 'Modal', 'Pressable', 'Image', 'Share'].map(name => [name, name])), StyleSheet: { create: value => value },
+      Linking: { openURL: async url => { if (overrides.mapsError) throw Error('No maps handler'); openedDirections.push(url); } } },
+    '@/utils/jobDirections': load('utils/jobDirections.ts', {}),
+    '@/constants/studentHomeTokens': homeTokens,
+    '@/constants/jobDetailsTokens': detailTokens,
     '@expo/vector-icons': { MaterialIcons: 'Icon' },
     'expo-router': {
-      router: { push: route => routes.push(route), back() {} }, useLocalSearchParams: () => ({ id: '7' }),
+      router: { push: route => routes.push(route), back() {} }, useLocalSearchParams: () => ({ id: overrides.id === undefined ? '7' : overrides.id }),
       useFocusEffect(callback) { if (focused !== callback) { focused = callback; effects.push(callback); } },
     },
-    '@/api/axios': { get: async url => ({ data: url === '/jobs/7'
+    '@/api/axios': { get: async (url, options) => overrides.get ? overrides.get(url, options) : ({ data: url === '/jobs/7'
       ? { status: 'success', job: { id: 7, title: 'Assistant', schedule_slots: required } }
       : { status: 'success', jobs: [], applications: [] } }),
     post: async (url, data) => { requests.push({ url, data }); return postResponse(data); } },
@@ -79,9 +86,12 @@ async function fixture(postResponse) {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     ...Object.fromEntries([
       ['@/components/ui/modals/NotificationModal', 'Notification'], ['@/components/ui/SafeStatusBar', 'SafeStatusBar'],
-      ['@/components/student/application-details/ApplicationSection', 'Section'],
+      ['@/components/student/job-details/DetailSection', 'Section'],
+      ['@/components/student/job-details/JobDetailsHero', 'JobDetailsHero'],
+      ['@/components/student/job-details/JobScheduleMatchPanel', 'JobScheduleMatchPanel'],
       ['@/components/schedule/WeeklyScheduleSummary', 'WeeklyScheduleSummary'], ['@/components/schedule/ScheduleMatchNotice', 'ScheduleMatchNotice'],
     ].map(([name, type]) => [name, type])),
+    '@/components/student/job-details/DetailDisclosure': { DetailDisclosure: 'DetailDisclosure', ExpandableDetailText: 'ExpandableDetailText' },
   }).default;
   function render() { cursor = 0; tree = Screen(); }
   async function settle() { for (let i = 0; i < 15; i++) await Promise.resolve(); render(); }
@@ -89,7 +99,8 @@ async function fixture(postResponse) {
   effects.splice(0).forEach(effect => effect());
   await settle();
   return {
-    requests, scrolls, routes, toasts, settle, render,
+    requests, scrolls, routes, toasts, settle, render, openedDirections,
+    runFocusEffects: () => effects.splice(0).forEach(effect => effect()),
     find: predicate => find(tree, predicate),
     apply: () => find(tree, node => node.props?.accessibilityLabel === 'Apply now').props.onPress(),
     notice: () => find(tree, node => node.type === 'Notification').props,
@@ -97,6 +108,78 @@ async function fixture(postResponse) {
 }
 
 const success = { data: { status: 'success', data: { id: 83 } } };
+
+test('workplace directions action opens the destination and reports launch failure', async () => {
+  for (const mapsError of [false, true]) {
+    const screen = await fixture(async () => success, { mapsError, get: async url => ({ data: url === '/jobs/7'
+      ? { status: 'success', job: { id: 7, title: 'Assistant', latitude: '13.03', longitude: '121.48' } }
+      : { status: 'success', jobs: [], applications: [] } }) });
+    await screen.find(node => node.type === 'JobDetailsHero').props.onDirectionsPress();
+    if (mapsError) assert.equal(screen.toasts[0].title, 'Could not open maps');
+    else assert.equal(new URL(screen.openedDirections[0]).searchParams.get('destination'), '13.03,121.48');
+  }
+});
+
+test('job content displays while account status is pending and Apply waits for a known status', async () => {
+  let finishApplications, finishBookmarks;
+  const applications = new Promise(resolve => { finishApplications = resolve; });
+  const bookmarks = new Promise(resolve => { finishBookmarks = resolve; });
+  const screen = await fixture(async () => success, { get: async (url, options) => {
+    assert.equal(options.timeout, 15000);
+    assert.ok(options.signal instanceof AbortSignal);
+    if (url === '/student/applications') return applications;
+    if (url === '/student/saved-jobs') return bookmarks;
+    return { data: { status: 'success', job: { id: 7, title: 'Assistant' } } };
+  } });
+  assert.ok(screen.find(node => node.type === 'JobDetailsHero'));
+  assert.equal(screen.find(node => node.type === 'ActivityIndicator'), undefined);
+  assert.equal(screen.find(node => node.props?.accessibilityLabel === 'Apply now').props.disabled, true);
+  screen.apply();
+  assert.equal(screen.requests.length, 0);
+  finishApplications({ data: { status: 'success', applications: [] } });
+  await screen.settle();
+  assert.equal(screen.find(node => node.props?.accessibilityLabel === 'Apply now').props.disabled, false);
+  assert.equal(screen.find(node => node.props?.accessibilityLabel === 'Save job').props.disabled, true);
+  finishBookmarks({ data: { status: 'success', jobs: [] } });
+  await screen.settle();
+  assert.equal(screen.find(node => node.props?.accessibilityLabel === 'Save job').props.disabled, false);
+});
+
+test('failed job request offers Retry and a successful retry displays the job', async () => {
+  let attempts = 0;
+  const screen = await fixture(async () => success, { get: async url => {
+    if (url === '/jobs/7') {
+      if (++attempts === 1) throw Object.assign(Error('Timed out'), { code: 'ECONNABORTED' });
+      return { data: { status: 'success', job: { id: 7, title: 'Assistant' } } };
+    }
+    return { data: { status: 'success', jobs: [], applications: [] } };
+  } });
+  assert.equal(screen.find(node => node.type === 'ActivityIndicator'), undefined);
+  screen.find(node => node.props?.accessibilityLabel === 'Retry loading job').props.onPress();
+  screen.render(); screen.runFocusEffects(); await screen.settle();
+  assert.equal(attempts, 2);
+  assert.ok(screen.find(node => node.type === 'JobDetailsHero'));
+});
+
+test('missing job ID ends loading without making requests', async () => {
+  let reads = 0;
+  const screen = await fixture(async () => success, { id: null, get: () => { reads++; throw Error('Unexpected request'); } });
+  assert.equal(reads, 0);
+  assert.equal(screen.find(node => node.type === 'ActivityIndicator'), undefined);
+  assert.equal(screen.find(node => node.type === 'JobDetailsHero'), undefined);
+});
+
+test('failed application status keeps job visible and prevents blind submission', async () => {
+  const screen = await fixture(async () => success, { get: async url => {
+    if (url !== '/jobs/7') throw Error('Unavailable');
+    return { data: { status: 'success', job: { id: 7, title: 'Assistant' } } };
+  } });
+  assert.ok(screen.find(node => node.type === 'JobDetailsHero'));
+  assert.ok(screen.find(node => node.props?.accessibilityLabel === 'Retry job status'));
+  assert.equal(screen.find(node => node.props?.accessibilityLabel === 'Apply now').props.disabled, true);
+  screen.apply();
+  assert.equal(screen.requests.length, 0);
+});
 
 test('saving and removing a job use toasts without opening a blocking modal', async () => {
   const screen = await fixture(async () => success);

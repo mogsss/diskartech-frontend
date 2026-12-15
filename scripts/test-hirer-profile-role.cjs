@@ -46,10 +46,12 @@ function fixture({ user = { id: 3, role: 'household', email: 'household@example.
     useRef(initial) { const index = cursor++; if (!hooks[index]) hooks[index] = { current: initial }; return hooks[index]; },
     useCallback(callback, deps) { const index = cursor++; if (!same(hooks[index]?.deps, deps)) hooks[index] = { callback, deps }; return hooks[index].callback; },
   };
-  const native = Object.fromEntries(['ActivityIndicator', 'RefreshControl', 'ScrollView', 'Text', 'TouchableOpacity', 'View'].map(name => [name, name]));
+  const native = Object.fromEntries(['ActivityIndicator', 'Image', 'RefreshControl', 'ScrollView', 'Text', 'TouchableOpacity', 'View'].map(name => [name, name]));
   native.Platform = { OS: 'android' };
+  native.StyleSheet = { create: value => value };
   const dependencies = {
     react,
+    '../../../assets/images/diskartech-watermark.png': { uri: 'official-logo-fixture' },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': native,
     '@expo/vector-icons': { MaterialIcons: 'Icon', Ionicons: 'Icon' },
@@ -89,6 +91,7 @@ function fixture({ user = { id: 3, role: 'household', email: 'household@example.
     '@/constants/colors': { Colors: { gray400: '#999' } },
     '@/hooks/useUnreadNotifications': { useUnreadNotifications: () => ({ unreadMessagesCount: 0 }) },
   };
+  dependencies['@/constants/employerDashboardTokens'] = load('constants/employerDashboardTokens.ts', { './colors': load('constants/colors.ts') });
   // Functions stand in for Tabs so its static Screen property survives transpilation.
   dependencies['expo-router'].Tabs = Object.assign(function Tabs() {}, { Screen: 'TabScreen' });
   dependencies['@/utils/applicationRefresh'] = { startApplicationRefresh: () => () => {} };
