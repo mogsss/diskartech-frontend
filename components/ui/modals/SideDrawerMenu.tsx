@@ -166,9 +166,7 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
       }]}>
         <TouchableOpacity testID="sidebar-close-handle" onPress={() => close()} accessibilityRole="button" accessibilityLabel="Close navigation menu"
           activeOpacity={0.75} style={styles.closeTarget}>
-          <View style={[styles.closeHandle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <MaterialIcons name="chevron-left" size={27} color={secondary} accessible={false} />
-          </View>
+          <MaterialIcons name="chevron-left" size={27} color={colors.text} accessible={false} />
         </TouchableOpacity>
       </Animated.View>
     </View>
@@ -187,7 +185,6 @@ const styles = StyleSheet.create({
   brandName: { fontSize: 18, lineHeight: 26, fontWeight: '700', letterSpacing: -0.4 },
   handleTrack: { position: 'absolute', left: 0, top: '50%', marginTop: -30, width: 44, height: 60, zIndex: 30, elevation: 24 },
   closeTarget: { width: 44, height: 60, alignItems: 'center', justifyContent: 'center' },
-  closeHandle: { width: 32, height: 52, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center', shadowColor: '#000000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 2, height: 0 } },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
   identityText: { flex: 1, minWidth: 0, gap: 4 },
   name: { fontSize: 14, lineHeight: 21, fontWeight: '600' },
