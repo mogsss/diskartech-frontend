@@ -77,6 +77,9 @@ export default function InputField({
           onBlur={(event) => { setIsFocused(false); onBlur?.(event); }}
           secureTextEntry={isPassword && !showPassword}
           autoCorrect={false}
+          accessibilityLabel={props.accessibilityLabel ?? label}
+          accessibilityHint={error || props.accessibilityHint}
+          aria-invalid={!!error}
           {...props}
         />
 
@@ -105,7 +108,7 @@ export default function InputField({
       </TouchableOpacity>
 
       {error && (
-        <Text className="text-xs text-red-500 mt-1">
+        <Text accessibilityLiveRegion="polite" className="text-xs text-red-500 mt-1">
           {error}
         </Text>
       )}

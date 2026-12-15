@@ -1,5 +1,7 @@
 import InputField from '@/components/ui/InputField';
-import PrimaryButton from '@/components/ui/PrimaryButton';
+import DiskarTechWordmark from '@/components/ui/DiskarTechWordmark';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { Colors } from '@/constants/colors';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -14,7 +16,8 @@ import {
   ScrollView,
   Text,
   TouchableOpacity,
-  TouchableWithoutFeedback,
+  StyleSheet,
+  TextInput,
   View,
   ActivityIndicator,
 } from 'react-native';
@@ -26,7 +29,11 @@ import { promptNativeGoogleSignIn } from '@/utils/googleAuth';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 
 export default function LoginScreen() {
-  const { isDark, colors } = useDarkMode();
+  const { colors, isDark } = useDarkMode();
+  const insets = useSafeAreaInsets();
+  const inFlight = useRef(false);
+  const passwordRef = useRef<TextInput | null>(null);
+  const [touched, setTouched] = useState({ email: false, password: false });
   const { google, email: initialEmail } = useLocalSearchParams<{ google?: string; email?: string }>();
   const automaticGoogleLoginStarted = useRef(false);
   const [email, setEmail] = useState(typeof initialEmail === 'string' ? initialEmail : '');
@@ -87,12 +94,17 @@ export default function LoginScreen() {
   }, []);
 
   const handleLogin = async () => {
+    if (inFlight.current) return;
+    setTouched({ email: true, password: true });
+    const invalidEmail = !email.trim() || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+    if (invalidEmail || !password) return;
+    inFlight.current = true;
     dismissKeyboard();
     setLoading(true);
 
     try {
       const response = await api.post('/login', {
-        email: email,
+        email: email.trim(),
         password: password,
         rememberme: rememberMe,
       });
@@ -145,7 +157,7 @@ export default function LoginScreen() {
               setModalVisible(false);
               router.push({
                 pathname: '/auth/verify-email',
-                params: { email: email }
+                params: { email: email.trim() }
               });
             },
             secondaryButtonText: 'Cancel',
@@ -201,11 +213,14 @@ export default function LoginScreen() {
         setModalVisible(true);
       }
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   };
 
   const handleGoogleLogin = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     try {
       setGoogleLoading(true);
       const profile = await promptNativeGoogleSignIn({ selectAccount: true });
@@ -298,6 +313,7 @@ export default function LoginScreen() {
         setModalVisible(true);
       }
     } finally {
+      inFlight.current = false;
       setGoogleLoading(false);
     }
   }, [showLoginRateLimit]);
@@ -308,167 +324,112 @@ export default function LoginScreen() {
     void handleGoogleLogin();
   }, [google, handleGoogleLogin]);
 
-  return (
-    <KeyboardAvoidingView
-      className="flex-1"
-      style={{ backgroundColor: colors.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={0}
-    >
-      <TouchableWithoutFeedback onPress={dismissKeyboard}>
-        <View className="flex-1">
-          <ScrollView
-            className="flex-1"
-            contentContainerClassName="p-6 pt-12 pb-10"
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-          >
-            {/* Back button */}
-            <TouchableOpacity
-              onPress={() => router.back()}
-              className="w-10 h-10 items-center justify-center mb-6"
-            >
-              <MaterialIcons name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
 
-            {/* Logo */}
-            <View className="flex-row items-center gap-3 mb-6">
-              <View className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-red-100 items-center justify-center overflow-hidden">
-                <Image
-                  source={require('../../assets/images/icon.png')}
-                  style={{ width: 44, height: 44, borderRadius: 10 }}
-                  resizeMode="cover"
-                />
-              </View>
-              <Text className="text-[28px] font-extrabold text-red-600">DiskarTech</Text>
-            </View>
+  const busy = loading || googleLoading;
+  const liveEmailError = !email.trim() ? 'Email address is required.'
+    : email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter a valid email address.' : '';
 
-            <Text style={{ color: colors.text }} className="text-2xl font-bold mb-1 text-center">Welcome Back!</Text>
-            <Text style={{ color: colors.textSecondary }} className="text-base mb-6 text-center">Login to your account</Text>
+  return <KeyboardAvoidingView style={[styles.screen, { backgroundColor: colors.background }]}
+    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <StatusBar style={isDark ? 'light' : 'dark'} />
+    <ScrollView style={styles.screen} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag" contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} disabled={busy} activeOpacity={0.75}
+          accessibilityRole="button" accessibilityLabel="Back" style={styles.iconButton}>
+          <MaterialIcons name="arrow-back" size={23} color={colors.text} accessible={false} />
+        </TouchableOpacity>
+        <DiskarTechWordmark />
+      </View>
 
-            {/* Form */}
-            <View className="gap-2">
-              <InputField
-                label="Email"
-                placeholder="juandelacruz@gmail.com"
-                value={email}
-                onChangeText={(text) => { setEmail(text); setEmailError(''); }}
-                error={emailError}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                icon="email"
-              />
+      <View style={styles.intro}>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Welcome back.</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Log in to find work or manage your next hire.</Text>
+      </View>
 
-              <InputField
-                label="Password"
-                placeholder="********"
-                value={password}
-                onChangeText={(text) => { setPassword(text); setPasswordError(''); }}
-                error={passwordError}
-                isPassword
-                icon="lock"
-              />
-
-              {/* Remember me & Forgot password */}
-              <View className="flex-row justify-between items-center mt-2">
-                <TouchableOpacity
-                  className="flex-row items-center gap-2"
-                  onPress={() => setRememberMe(!rememberMe)}
-                >
-                  <View
-                    style={{
-                      borderColor: isDark ? colors.border : Colors.gray400,
-                      ...(rememberMe ? { backgroundColor: Colors.primary, borderColor: Colors.primary } : {})
-                    }}
-                    className="w-5 h-5 rounded-[4px] border-2 items-center justify-center"
-                  >
-                    {rememberMe && <MaterialIcons name="check" size={14} color={Colors.white} />}
-                  </View>
-                  <Text style={{ color: colors.textSecondary }} className="text-sm">Remember me</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => router.push('/auth/forgot-password')} disabled={loading || googleLoading} accessibilityRole="button" accessibilityLabel="Forgot password">
-                  <Text className="text-sm text-red-600 font-semibold">Forgot Password?</Text>
-                </TouchableOpacity>
-              </View>
-
-              <PrimaryButton
-                title={loading ? "Logging In" : "Login"}
-                onPress={handleLogin}
-                size="large"
-                style={{ marginTop: 16 }}
-                disabled={loading || googleLoading}
-              />
-
-              <View className="flex-row items-center gap-4 my-3">
-                <View className="flex-1 h-px" style={{ backgroundColor: colors.border }} accessible={false} />
-                <Text className="text-sm" style={{ color: colors.textSecondary }}>or</Text>
-                <View className="flex-1 h-px" style={{ backgroundColor: colors.border }} accessible={false} />
-              </View>
-
-              {/* Google Login */}
-              <TouchableOpacity
-                onPress={handleGoogleLogin}
-                disabled={googleLoading || loading}
-                accessibilityRole="button"
-                accessibilityLabel="Continue with Google"
-                accessibilityState={{ disabled: googleLoading || loading, busy: googleLoading }}
-                activeOpacity={0.85}
-                style={{
-                  backgroundColor: isDark ? colors.surface : '#FFFFFF',
-                  borderColor: isDark ? colors.border : '#E2E8F0',
-                  shadowColor: '#000000',
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: isDark ? 0.2 : 0.06,
-                  shadowRadius: 6,
-                  elevation: 2,
-                }}
-                className="flex-row items-center justify-center gap-2.5 border rounded-2xl py-[14px]"
-              >
-                {googleLoading ? (
-                  <ActivityIndicator size="small" color="#EA4335" />
-                ) : (
-                  <>
-                    <Image
-                      source={require('../../assets/images/google-g.png')}
-                      style={{ width: 20, height: 20 }}
-                      resizeMode="contain"
-                      accessible={false}
-                    />
-                    <Text style={{ color: colors.text }} className="text-base font-bold">
-                      Continue with Google
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-
-              <Text style={{ color: colors.textSecondary }} className="text-base text-center mt-6">
-                Don&apos;t have an account?{' '}
-                <Text
-                  className="text-red-600 font-semibold"
-                  onPress={() => router.push('/auth/student-register')}
-                >
-                  Register
-                </Text>
-              </Text>
-            </View>
-          </ScrollView>
-
-          {/* DITO NATIN INILAGAY ANG REUSABLE MODAL */}
-          <NotificationModal
-            visible={modalVisible}
-            title={modalConfig.title}
-            message={modalConfig.message}
-            iconName={modalConfig.iconName}
-            iconColor={modalConfig.iconColor}
-            iconBgColor={modalConfig.iconBgColor}
-            primaryButtonText={modalConfig.primaryButtonText}
-            onPrimaryPress={modalConfig.onPrimaryPress}
-            secondaryButtonText={modalConfig.secondaryButtonText}
-            onSecondaryPress={modalConfig.onSecondaryPress}
-          />
+      <View style={[styles.form, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <InputField label="Email address" placeholder="you@example.com" value={email}
+          onChangeText={text => { setEmail(text); setEmailError(''); setTouched(previous => ({ ...previous, email: true })); }}
+          onBlur={() => setTouched(previous => ({ ...previous, email: true }))}
+          error={emailError || (touched.email ? liveEmailError : undefined)}
+          keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="username"
+          editable={!busy} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordRef.current?.focus()} icon="mail-outline" />
+        <InputField label="Password" placeholder="Enter your password" value={password}
+          inputRef={input => { passwordRef.current = input; }}
+          onChangeText={text => { setPassword(text); setPasswordError(''); setTouched(previous => ({ ...previous, password: true })); }}
+          onBlur={() => setTouched(previous => ({ ...previous, password: true }))}
+          error={passwordError || (touched.password && !password ? 'Password is required.' : undefined)}
+          isPassword icon="lock-outline" editable={!busy} autoCapitalize="none" autoComplete="current-password" textContentType="password"
+          returnKeyType="go" onSubmitEditing={() => void handleLogin()} />
+        <View style={styles.options}>
+          <TouchableOpacity onPress={() => setRememberMe(!rememberMe)} disabled={busy} activeOpacity={0.75}
+            accessibilityRole="checkbox" accessibilityLabel="Remember me" accessibilityState={{ checked: rememberMe, disabled: busy }} aria-checked={rememberMe}
+            style={styles.remember}>
+            <MaterialIcons name={rememberMe ? 'check-box' : 'check-box-outline-blank'} size={22} color={rememberMe ? Colors.primary : colors.textSecondary} accessible={false} />
+            <Text style={[styles.optionText, { color: colors.textSecondary }]}>Remember me</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/auth/forgot-password')} disabled={busy} activeOpacity={0.75}
+            accessibilityRole="button" accessibilityLabel="Forgot password" style={styles.forgot}>
+            <Text style={[styles.optionText, { color: Colors.primary, fontWeight: '600' }]}>Forgot password?</Text>
+          </TouchableOpacity>
         </View>
-      </TouchableWithoutFeedback>
-    </KeyboardAvoidingView>
-  );
+        <TouchableOpacity onPress={handleLogin} disabled={busy} activeOpacity={0.8}
+          accessibilityRole="button" accessibilityLabel="Log in" accessibilityState={{ disabled: busy, busy: loading }}
+          style={[styles.login, { opacity: busy ? 0.6 : 1 }]}>
+          {loading ? <ActivityIndicator color="#FFFFFF" /> : <>
+            <Text style={styles.loginText}>Log in</Text>
+            <MaterialIcons name="arrow-forward" size={19} color="#FFFFFF" accessible={false} />
+          </>}
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.divider}>
+        <View style={[styles.line, { backgroundColor: colors.border }]} />
+        <Text style={[styles.optionText, { color: colors.textSecondary }]}>or continue with</Text>
+        <View style={[styles.line, { backgroundColor: colors.border }]} />
+      </View>
+      <TouchableOpacity onPress={handleGoogleLogin} disabled={busy} accessibilityRole="button" accessibilityLabel="Continue with Google"
+        accessibilityState={{ disabled: busy, busy: googleLoading }} activeOpacity={0.8}
+        style={[styles.google, { backgroundColor: colors.surface, borderColor: colors.border, opacity: busy ? 0.6 : 1 }]}>
+        {googleLoading ? <ActivityIndicator size="small" color={Colors.primary} /> : <>
+          <Image source={require('../../assets/images/google-g.png')} style={styles.googleLogo} resizeMode="contain" accessible={false} />
+          <Text style={[styles.googleText, { color: colors.text }]}>Continue with Google</Text>
+        </>}
+      </TouchableOpacity>
+      <View style={styles.registerRow}>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>New to DiskarTech?</Text>
+        <TouchableOpacity onPress={() => router.push('/auth/student-register')} disabled={busy} accessibilityRole="button" accessibilityLabel="Create an account" style={styles.register}>
+          <Text style={[styles.optionText, { color: Colors.primary, fontWeight: '600' }]}>Create an account</Text>
+        </TouchableOpacity>
+      </View>
+    </ScrollView>
+    <NotificationModal visible={modalVisible} title={modalConfig.title} message={modalConfig.message}
+      iconName={modalConfig.iconName} iconColor={modalConfig.iconColor} iconBgColor={modalConfig.iconBgColor}
+      primaryButtonText={modalConfig.primaryButtonText} onPrimaryPress={modalConfig.onPrimaryPress}
+      secondaryButtonText={modalConfig.secondaryButtonText} onSecondaryPress={modalConfig.onSecondaryPress} />
+  </KeyboardAvoidingView>;
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, paddingHorizontal: 20 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 26 },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 },
+  intro: { marginBottom: 24, paddingHorizontal: 2, gap: 8 },
+  title: { fontFamily: 'Poppins-Bold', fontSize: 30, lineHeight: 39, letterSpacing: -0.8 },
+  subtitle: { fontSize: 13, lineHeight: 21 },
+  form: { borderWidth: 1, borderRadius: 20, padding: 16 },
+  options: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: -8, marginBottom: 12 },
+  remember: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  optionText: { fontSize: 12, lineHeight: 19 },
+  forgot: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 },
+  login: { minHeight: 50, borderRadius: 12, backgroundColor: Colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  loginText: { fontSize: 14, lineHeight: 21, fontWeight: '600', color: '#FFFFFF' },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 24, paddingHorizontal: 8 },
+  line: { flex: 1, height: 1 },
+  google: { minHeight: 52, borderWidth: 1, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  googleLogo: { width: 20, height: 20 },
+  googleText: { fontSize: 13, lineHeight: 20, fontWeight: '600' },
+  registerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 16 },
+  register: { minHeight: 44, justifyContent: 'center' },
+});
