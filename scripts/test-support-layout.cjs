@@ -99,13 +99,13 @@ test('support passes the current application ID without trusting it as authoriza
   const f = conversation(101); await f.settle();
   const sending = f.send('When is this interview?'); await tick();
   assert.equal(f.requests[0].payload.context_application_id, 101);
-  assert.match(f.content(), /Current screen: Application #/);
+  assert.doesNotMatch(f.content(), /Current screen: Application #/);
   f.requests[0].resolve({ data: { user_id: '1', reply: 'Saved schedule.', source: 'Authenticated records' } }); await sending;
 });
 
-test('support sends the current question once, excludes welcome history, and displays its source', async () => {
+test('support sends the current question once and keeps identity/source metadata out of the chat UI', async () => {
   const f = conversation(); await f.settle();
-  assert.match(f.content(), /Ana/);
+  assert.doesNotMatch(f.content(), /Ana|student|Authenticated account/);
   const sending = f.send('Who am I?'); await tick();
   assert.equal(f.requests.length, 1);
   const request = f.requests[0];
@@ -113,7 +113,7 @@ test('support sends the current question once, excludes welcome history, and dis
   assert.equal(request.payload.history.length, 0);
   assert.equal(request.config.headers.Authorization, 'Bearer token-a');
   request.resolve({ data: { user_id: '1', reply: 'Your account is Ana.', source: 'Authenticated account' } });
-  await sending; f.render(); assert.match(f.content(), /Your account is Ana/); assert.match(f.content(), /Authenticated account/);
+  await sending; f.render(); assert.match(f.content(), /Your account is Ana/); assert.doesNotMatch(f.content(), /Source:|Authenticated account/);
   const second = f.send('Verified na ba ako?'); await tick();
   assert.equal(f.requests[1].payload.history.filter(turn => turn.text === 'Who am I?').length, 1);
   assert.equal(f.requests[1].payload.history.some(turn => turn.text === 'Verified na ba ako?'), false);

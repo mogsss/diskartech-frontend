@@ -23,7 +23,6 @@ interface Message {
   role: 'user' | 'model';
   text: string;
   time: string;
-  source?: string;
 }
 
 interface SupportAiModalProps {
@@ -77,7 +76,7 @@ export default function SupportAiModal({
   const getInitialMessage = (): Message => ({
     id: 'welcome-1',
     role: 'model',
-    text: 'Kumusta! Ako si DARA, ang AI support ng DiskarTech. Kaya kong ipaliwanag ang app process at basahin ang records na authorized sa naka-login mong account. Para sa status, interview, contract o certificate, buksan ang application at magtanong. May source ang sagot; sasabihin ko kapag kulang ang impormasyon. Hindi ako gumagawa ng account actions o nagkukumpirma ng sahod.\n\nPaano kita matutulungan?',
+    text: 'Kumusta! Ako si DARA, ang AI support ng DiskarTech. Matutulungan kitang maintindihan ang app at ang mga application mo. Sasabihin ko kapag kulang ang impormasyon.\n\nPaano kita matutulungan?',
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   });
 
@@ -90,7 +89,7 @@ export default function SupportAiModal({
   const pending = useRef<AbortController | null>(null);
   const sessionToken = useRef<string | null>(null);
   const [suggestions, setSuggestions] = useState(QUICK_SUGGESTIONS);
-  const [accountLabel, setAccountLabel] = useState('Checking signed-in account...');
+  const [contextNotice, setContextNotice] = useState('');
 
   useEffect(() => () => {
     generation.current++;
@@ -112,10 +111,10 @@ export default function SupportAiModal({
         const res = await api.get('/support/context', { headers: { Authorization: `Bearer ${token}` } });
         if (cancelled || token !== await AsyncStorage.getItem('userToken')) return;
         if (String(res.data?.user_id) !== sessionUserId) throw new Error('Session changed');
-        setAccountLabel(`${res.data.name || 'Signed-in account'} · ${res.data.role}`);
+        setContextNotice('');
         if (Array.isArray(res.data.suggestions) && res.data.suggestions.every((value: unknown) => typeof value === 'string')) setSuggestions(res.data.suggestions);
       } catch {
-        if (!cancelled) setAccountLabel('Unable to verify account context. Try reopening DARA.');
+        if (!cancelled) setContextNotice('Unable to verify account context. Try reopening DARA.');
       }
     })();
     return () => { cancelled = true; };
@@ -207,7 +206,7 @@ export default function SupportAiModal({
       if (requestGeneration !== generation.current || controller.signal.aborted) return;
       if (token !== await AsyncStorage.getItem('userToken') || String(res.data?.user_id) !== sessionUserId) {
         setMessages([getInitialMessage()]);
-        setAccountLabel('Account changed. Reopen DARA.');
+        setContextNotice('Account changed. Reopen DARA.');
         return;
       }
 
@@ -219,7 +218,6 @@ export default function SupportAiModal({
         id: `ai-${Date.now()}`,
         role: 'model',
         text: replyText,
-        source: typeof res.data?.source === 'string' ? res.data.source : undefined,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -227,7 +225,7 @@ export default function SupportAiModal({
     } catch (err: any) {
       if (requestGeneration !== generation.current || controller.signal.aborted) return;
       if (sessionToken.current !== await AsyncStorage.getItem('userToken')) {
-        setMessages([getInitialMessage()]); setAccountLabel('Account changed. Reopen DARA.'); return;
+        setMessages([getInitialMessage()]); setContextNotice('Account changed. Reopen DARA.'); return;
       }
       const errorMessage: Message = {
         id: `err-${Date.now()}`,
@@ -333,8 +331,6 @@ export default function SupportAiModal({
             </View>
           </View>
           </SafeAreaView>
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, backgroundColor: colors.background, fontSize: 11, paddingHorizontal: 16, paddingVertical: 8 }}>{accountLabel}</Text>
-          {applicationId && <Text style={{ color: colors.textSecondary, backgroundColor: colors.background, fontSize: 11, paddingHorizontal: 16, paddingBottom: 8 }}>Current screen: Application #{applicationId}. Access is checked by the server.</Text>}
 
           {/* Chat Messages Body */}
           <ScrollView
@@ -346,6 +342,7 @@ export default function SupportAiModal({
             keyboardDismissMode="on-drag"
             contentContainerStyle={{ paddingBottom: 20 }}
           >
+            {!!contextNotice && <Text accessibilityRole="alert" style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 19, marginBottom: 12 }}>{contextNotice}</Text>}
             {/* Message List with Guaranteed Margins */}
             {messages.map((item) => {
               const isUser = item.role === 'user';
@@ -400,10 +397,7 @@ export default function SupportAiModal({
                         {item.text}
                       </Text>
                     ) : (
-                      <>
                       <Markdown style={markdownStyles}>{item.text}</Markdown>
-                      {item.source && <Text style={{ color: colors.textSecondary, fontSize: 10, marginTop: 4 }}>Source: {item.source}</Text>}
-                      </>
                     )}
                     <Text
                       style={{
