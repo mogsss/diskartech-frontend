@@ -503,7 +503,7 @@ export default function HomeScreen() {
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
       <SafeStatusBar />
       <View className="flex-row items-center gap-2 pt-2 pb-3 w-full max-w-2xl self-center" style={{ paddingHorizontal: tokens.space.page, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" style={{ width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.control, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card }}><MaterialIcons name="menu" size={21} color={colors.text} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" style={{ width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><MaterialIcons name="menu" size={21} color={colors.text} accessible={false} /></TouchableOpacity>
         <View className="flex-1">
           <Text style={{ fontSize: 18, fontWeight: '700', letterSpacing: -0.4, color: theme.foreground }}>DiskarTech<Text style={{ color: colors.primary }}>.</Text></Text>
         </View>

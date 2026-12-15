@@ -166,7 +166,7 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
       }]}>
         <TouchableOpacity testID="sidebar-close-handle" onPress={() => close()} accessibilityRole="button" accessibilityLabel="Close navigation menu"
           activeOpacity={0.75} style={styles.closeTarget}>
-          <MaterialIcons name="chevron-left" size={27} color={colors.text} accessible={false} />
+          <MaterialIcons name="arrow-back" size={22} color={colors.text} accessible={false} />
         </TouchableOpacity>
       </Animated.View>
     </View>
