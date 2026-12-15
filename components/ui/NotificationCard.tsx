@@ -14,6 +14,7 @@ interface NotificationCardProps {
   };
   onPress: () => void;
   onLongPress?: () => void;
+  onDelete?: () => void;
   selectionMode?: boolean;
   selected?: boolean;
   disabled?: boolean;
@@ -32,7 +33,7 @@ const typeConfig: Record<string, { icon: IconName; label: string }> = {
   general: { icon: 'notifications-none', label: 'Update' },
 };
 
-export default function NotificationCard({ notification, onPress, onLongPress, selectionMode = false, selected = false, disabled = false }: NotificationCardProps) {
+export default function NotificationCard({ notification, onPress, onLongPress, onDelete, selectionMode = false, selected = false, disabled = false }: NotificationCardProps) {
   const { colors, isDark } = useDarkMode();
   const title = notification.title || 'Notification';
   const normalizedTitle = title.toLowerCase();
@@ -66,9 +67,16 @@ export default function NotificationCard({ notification, onPress, onLongPress, s
       accessibilityRole={selectionMode ? 'checkbox' : 'button'}
       accessibilityState={selectionMode ? { checked: selected, disabled } : { disabled }}
       accessibilityLabel={title + (unread ? ', unread' : '') + ', ' + (notification.timestamp || 'Recent')}
-      accessibilityHint={selectionMode ? 'Tap to change selection.' : 'Long press to select this notification.'}
-      accessibilityActions={onLongPress && !selectionMode ? [{ name: 'select', label: 'Select notification' }] : undefined}
-      onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'select') onLongPress?.(); }}
+      accessibilityHint={selectionMode ? 'Tap to change selection.' : 'Swipe left to delete, or long press to select.'}
+      accessibilityActions={!selectionMode && !disabled ? [
+        ...(onLongPress ? [{ name: 'select', label: 'Select notification' }] : []),
+        ...(onDelete ? [{ name: 'delete', label: 'Delete notification' }] : []),
+      ] : undefined}
+      onAccessibilityAction={event => {
+        if (disabled) return;
+        if (event.nativeEvent.actionName === 'select') onLongPress?.();
+        if (event.nativeEvent.actionName === 'delete') onDelete?.();
+      }}
       style={[styles.row, {
         backgroundColor: selected ? (isDark ? '#3A2630' : '#FFF0F1') : colors.surface,
         borderColor: selected ? Colors.primary : colors.border,
@@ -97,7 +105,7 @@ export default function NotificationCard({ notification, onPress, onLongPress, s
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 12, paddingVertical: 16, borderWidth: 1, borderRadius: 16, marginBottom: 8, minHeight: 96 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 12, paddingVertical: 16, borderWidth: 1, borderRadius: 16, minHeight: 96 },
   icon: { width: 32, minHeight: 28, alignItems: 'center', justifyContent: 'center', marginTop: 18 },
   content: { flex: 1, minWidth: 0 },
   meta: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 6, flexWrap: 'wrap' },

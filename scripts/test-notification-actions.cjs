@@ -247,6 +247,8 @@ function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(r
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': { View: 'View', Text: 'Text', FlatList: 'FlatList', ScrollView: 'ScrollView', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', BackHandler: { addEventListener: () => ({ remove() {} }) } },
     '@expo/vector-icons': { MaterialIcons: 'Icon' },
+    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureRoot' },
+    '@/components/ui/SwipeableNotification': 'SwipeableNotification',
     '@react-native-async-storage/async-storage': storage.storage,
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: { text: '#111', textSecondary: '#666', border: '#ccc', accent: '#c00', background: '#fff', surface: '#fff' } }) },
     '@/hooks/useToast': { useToast: () => ({ showToast }) },
@@ -283,7 +285,8 @@ function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(r
     render() { cursor = 0; tree = Screen(); effects.splice(0).forEach(effect => effect()); return app; },
     async settle() { for (let i = 0; i < 15; i++) { app.render(); await new Promise(setImmediate); } return app; },
     list() { app.render(); return find(tree, node => node.type === 'FlatList').props; },
-    card(id) { const list = app.list(); return list.renderItem({ item: list.data.find(item => item.id === id) }).props; },
+    card(id) { const list = app.list(); return find(list.renderItem({ item: list.data.find(item => item.id === id) }), node => node.type === 'NotificationCard').props; },
+    swipe(id) { const list = app.list(); return list.renderItem({ item: list.data.find(item => item.id === id) }).props; },
     action(label) { app.render(); return find(tree, node => node.props?.accessibilityLabel === label)?.props; },
     dialog() { app.render(); return find(tree, node => node.type === 'NotificationModal').props; },
     failWrites(value) { failWrites = value; },
@@ -324,6 +327,44 @@ test('confirmed delete hides all merged source records without deleting applicat
   assert.equal(app.chatReads.length, 0);
   assert.equal(app.routes.length, 0);
   assert.equal(app.toasts.at(-1).type, 'success');
+  app.stop();
+});
+
+for (const role of ['student', 'employer', 'household']) {
+  test(`${role}: swipe deletion asks before deleting, Cancel preserves the alert, and confirmation removes its merged sources`, async () => {
+    const app = await screenFixture({ role }).settle();
+    assert.equal(app.swipe('app_27').disabled, false);
+    app.swipe('app_27').onDelete();
+    assert.equal(app.dialog().title, 'Delete notification?');
+    assert.equal(app.dialog().visible, true);
+    assert.equal(app.swipe('app_27').disabled, true);
+    assert.equal(app.list().data.some(item => item.id === 'app_27'), true);
+    assert.equal(app.routes.length, 0);
+    app.dialog().onSecondaryPress();
+    assert.equal(app.dialog().visible, false);
+    assert.equal(app.list().data.some(item => item.id === 'app_27'), true);
+    app.swipe('app_27').onDelete();
+    app.dialog().onPrimaryPress(); await app.settle();
+    assert.equal(app.list().data.some(item => item.id === 'app_27'), false);
+    assert.equal(app.cloud.records.has('app_notifications/invite'), false);
+    assert.equal(app.cloud.records.get('app_notifications/dismissal:1:app_27').through, 100);
+    assert.equal(app.chatReads.length, 0);
+    assert.equal(app.routes.length, 0);
+    app.stop();
+  });
+}
+
+test('swipes close the preceding row and selection blocks swipe deletion', async () => {
+  const app = await screenFixture().settle();
+  let closed = 0;
+  const first = { close() { closed++; } }, second = { close() {} };
+  app.swipe('app_27').onOpen(first);
+  app.swipe('chat_conversation').onOpen(second);
+  assert.equal(closed, 1);
+  app.card('app_27').onLongPress();
+  assert.equal(app.swipe('app_27').disabled, true);
+  app.card('app_27').onDelete();
+  assert.equal(app.dialog().visible, false);
   app.stop();
 });
 

@@ -13,6 +13,12 @@ in both themes; verified/review states retain semantic green/amber. Tap feedback
 No notification subscriptions, source merging or persistence rules changed.
 
 - Long press a notification, or tap **Select**, to enter selection mode.
+- Swipe left to reveal the red **Delete** action for one notification. Tapping it
+  opens confirmation; Cancel preserves the alert and its read state. Only one row
+  stays open, and scrolling, changing filters or entering selection closes it.
+  Swipes are disabled while selecting, confirming or saving an action. Screen
+  readers can also invoke the card's Delete notification accessibility action.
+  This reuses the installed ReanimatedSwipeable gesture support from Messages.
 - Tap cards to toggle their checkboxes. **Select all** and **Deselect all** apply
   to the current filter. Changing filters or pressing Back exits selection.
 - **Delete** asks for confirmation, then removes the selected notification entries.

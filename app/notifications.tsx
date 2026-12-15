@@ -1,6 +1,9 @@
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import NotificationCard from '@/components/ui/NotificationCard';
+import SwipeableNotification from '@/components/ui/SwipeableNotification';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Colors } from '@/constants/colors';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
@@ -33,7 +36,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, FlatList, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -101,6 +104,18 @@ export default function NotificationsScreen() {
   const [working, setWorking] = useState(false);
   const actionInProgress = useRef(false);
   const [deleteTargets, setDeleteTargets] = useState<any[] | null>(null);
+  const openSwipeable = useRef<SwipeableMethods | null>(null);
+  const handleSwipeOpen = useCallback((row: SwipeableMethods) => {
+    if (openSwipeable.current !== row) openSwipeable.current?.close();
+    openSwipeable.current = row;
+  }, []);
+  const handleSwipeDispose = useCallback((row: SwipeableMethods) => {
+    if (openSwipeable.current === row) openSwipeable.current = null;
+  }, []);
+  useEffect(() => {
+    openSwipeable.current?.close();
+    openSwipeable.current = null;
+  }, [activeTab, selectionMode, deleteTargets]);
 
   const exitSelection = () => { setSelectionMode(false); setSelectedIds(new Set()); };
 
@@ -667,6 +682,10 @@ export default function NotificationsScreen() {
   const allVisibleSelected = filteredList.length > 0 && filteredList.every(item => selectedIds.has(item.id));
   const screenLoading = loading || (!!currentUserId && !preferencesReady);
   const actionsDisabled = screenLoading || working || !!preferencesError;
+  const requestDelete = (item: any) => {
+    if (!currentUserId || actionInProgress.current || actionsDisabled || selectionMode || deleteTargets) return;
+    setDeleteTargets(getActionSources([item]));
+  };
 
   const handleDeleteSelected = async () => {
     if (!currentUserId || !deleteTargets || actionInProgress.current || preferencesError) return;
@@ -683,7 +702,7 @@ export default function NotificationsScreen() {
         return;
       }
       exitSelection();
-      showToast({ type: 'success', title: 'Notifications deleted', message: 'Selected notifications have been removed.' });
+      showToast({ type: 'success', title: selectionMode ? 'Notifications deleted' : 'Notification deleted', message: selectionMode ? 'Selected notifications have been removed.' : 'The notification has been removed.' });
     } catch (error) {
       console.error('Error deleting notifications:', error);
       showToast({ type: 'error', message: 'Could not delete notifications. Your selection has been kept. Please try again.' });
@@ -701,7 +720,7 @@ export default function NotificationsScreen() {
   ];
 
   return (
-    <View style={{ backgroundColor: colors.background }} className="flex-1">
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <SafeStatusBar backgroundColor={colors.background} withSpacer={false} />
       <View className="w-full max-w-2xl self-center px-4 pb-2" style={{ paddingTop: insets.top + 8 }}>
         <View className="flex-row items-center gap-2">
@@ -794,13 +813,14 @@ export default function NotificationsScreen() {
           extraData={{ selectionMode, selectedIds, working }}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          onScrollBeginDrag={() => { openSwipeable.current?.close(); openSwipeable.current = null; }}
           contentContainerClassName="w-full max-w-2xl self-center px-4 pt-5"
           contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }}
           ListHeaderComponent={filteredList.length > 0 ? (
             <View className="mb-3 flex-row items-center justify-between gap-3 px-1">
               <View className="flex-1">
                 <Text style={{ color: colors.text }} className="text-sm font-semibold">{activeTab === 'all' ? 'Your activity' : filterTabs.find(tab => tab.key === activeTab)?.label}</Text>
-                {!selectionMode && <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>Hold an update to select it</Text>}
+                {!selectionMode && <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>Swipe left to delete · Hold to select</Text>}
               </View>
               <View className="flex-row items-center gap-1">
                 <MaterialIcons name="arrow-downward" size={13} color={colors.textSecondary} />
@@ -823,18 +843,23 @@ export default function NotificationsScreen() {
               </Text>
             </View>
           }
-          renderItem={({ item }) => <NotificationCard
+          renderItem={({ item }) => <SwipeableNotification title={item.title || 'Notification'}
+            disabled={actionsDisabled || selectionMode || deleteTargets !== null}
+            resetKey={`${currentUserId}:${activeTab}:${item.id}`}
+            onDelete={() => requestDelete(item)} onOpen={handleSwipeOpen} onDispose={handleSwipeDispose}>
+          <NotificationCard
             notification={item}
             selectionMode={selectionMode}
             selected={selectedIds.has(item.id)}
             disabled={working}
+            onDelete={() => requestDelete(item)}
             onPress={() => { void handleNotificationPress(item); }}
             onLongPress={() => {
               if (working) return;
               setSelectionMode(true);
               setSelectedIds(previous => new Set(previous).add(item.id));
             }}
-          />}
+          /></SwipeableNotification>}
         />
       )}
       <Modal visible={openedAnnouncement !== null} transparent animationType="fade" onRequestClose={() => setOpenedAnnouncement(null)}>
@@ -853,8 +878,8 @@ export default function NotificationsScreen() {
       </Modal>
       <NotificationModal
         visible={deleteTargets !== null}
-        title="Delete selected notifications?"
-        message="Delete these notifications from your account? Your applications and conversations will stay available."
+        title={!selectionMode ? 'Delete notification?' : 'Delete selected notifications?'}
+        message={!selectionMode ? 'Remove this notification from your account? Your applications and conversations will stay available.' : 'Delete these notifications from your account? Your applications and conversations will stay available.'}
         iconName="delete-outline"
         primaryButtonText="Delete"
         onPrimaryPress={() => { void handleDeleteSelected(); }}
@@ -863,6 +888,6 @@ export default function NotificationsScreen() {
         onRequestClose={() => setDeleteTargets(null)}
         onBackdropPress={() => setDeleteTargets(null)}
       />
-    </View>
+    </GestureHandlerRootView>
   );
 }
