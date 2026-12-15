@@ -44,7 +44,7 @@ function fixture(platform, dark = false, options = {}) {
     return node.type === type && predicate(node.props) ? node.props : find(node.props?.children, type, predicate);
   }
   const f = {
-    render() { cursor = 0; tree = exports.default({ visible, onClose, sessionUserId: '1' }); effects.splice(0).forEach(effect => effect()); return f; },
+    render() { cursor = 0; tree = exports.default({ visible, onClose, sessionUserId: '1', applicationId: options.applicationId }); effects.splice(0).forEach(effect => effect()); return f; },
     content() { return JSON.stringify(tree); },
     unmount() { slots.forEach(slot => slot?.cleanup?.()); },
     node(type, predicate) { return find(tree, type, predicate); },
@@ -78,9 +78,10 @@ for (const platform of ['android', 'ios']) test(`${platform}: full-screen suppor
 });
 
 const tick = () => new Promise(setImmediate);
-function conversation() {
+function conversation(applicationId) {
   let token = 'token-a'; const requests = [];
   const f = fixture('android', false, {
+    applicationId,
     storage: { getItem: async () => token },
     api: {
       get: async () => ({ data: { user_id: '1', name: 'Ana', role: 'student', suggestions: ['Who am I?'] } }),
@@ -93,6 +94,14 @@ function conversation() {
     send(text) { f.node('Input').onChangeText(text); f.render(); return f.node('Input').onSubmitEditing(); },
   });
 }
+
+test('support passes the current application ID without trusting it as authorization', async () => {
+  const f = conversation(101); await f.settle();
+  const sending = f.send('When is this interview?'); await tick();
+  assert.equal(f.requests[0].payload.context_application_id, 101);
+  assert.match(f.content(), /Current screen: Application #/);
+  f.requests[0].resolve({ data: { user_id: '1', reply: 'Saved schedule.', source: 'Authenticated records' } }); await sending;
+});
 
 test('support sends the current question once, excludes welcome history, and displays its source', async () => {
   const f = conversation(); await f.settle();

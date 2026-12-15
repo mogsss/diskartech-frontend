@@ -29,6 +29,7 @@ interface Message {
 interface SupportAiModalProps {
   visible: boolean;
   sessionUserId: string;
+  applicationId?: number;
   onClose: () => void;
   onOpenFileReport?: () => void;
 }
@@ -45,6 +46,7 @@ export default function SupportAiModal({
   visible,
   onClose,
   sessionUserId,
+  applicationId,
 }: SupportAiModalProps) {
   const { colors, isDark } = useDarkMode();
   const insets = useSafeAreaInsets();
@@ -75,7 +77,7 @@ export default function SupportAiModal({
   const getInitialMessage = (): Message => ({
     id: 'welcome-1',
     role: 'model',
-    text: 'Kumusta! Ako si DARA, ang AI support assistant ng DiskarTech. Gumagamit ako ng app guidance at ng naka-login mong account para sa identity at verification. Kapag kulang ang verified na impormasyon, sasabihin ko. Hindi ko nakikita rito ang private chats o detalye ng applications at payments.\n\nPaano kita matutulungan?',
+    text: 'Kumusta! Ako si DARA, ang AI support ng DiskarTech. Kaya kong ipaliwanag ang app process at basahin ang records na authorized sa naka-login mong account. Para sa status, interview, contract o certificate, buksan ang application at magtanong. May source ang sagot; sasabihin ko kapag kulang ang impormasyon. Hindi ako gumagawa ng account actions o nagkukumpirma ng sahod.\n\nPaano kita matutulungan?',
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   });
 
@@ -200,6 +202,7 @@ export default function SupportAiModal({
         message: text,
         history: historyPayload,
         session_user_id: sessionUserId,
+        context_application_id: applicationId,
       }, { signal: controller.signal, headers: { Authorization: `Bearer ${token}` } });
       if (requestGeneration !== generation.current || controller.signal.aborted) return;
       if (token !== await AsyncStorage.getItem('userToken') || String(res.data?.user_id) !== sessionUserId) {
@@ -331,6 +334,7 @@ export default function SupportAiModal({
           </View>
           </SafeAreaView>
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, backgroundColor: colors.background, fontSize: 11, paddingHorizontal: 16, paddingVertical: 8 }}>{accountLabel}</Text>
+          {applicationId && <Text style={{ color: colors.textSecondary, backgroundColor: colors.background, fontSize: 11, paddingHorizontal: 16, paddingBottom: 8 }}>Current screen: Application #{applicationId}. Access is checked by the server.</Text>}
 
           {/* Chat Messages Body */}
           <ScrollView

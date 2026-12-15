@@ -3,7 +3,7 @@ import { ScrollView, Text, TouchableOpacity, View, RefreshControl } from 'react-
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
-import Avatar from '@/components/ui/Avatar';
+import ProfileIdentityCard from '@/components/student/profile/ProfileIdentityCard';
 import StudentTabBarSpacer from '@/components/student/StudentTabBarSpacer';
 import StudentHeaderActions from '@/components/student/StudentHeaderActions';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
@@ -22,6 +22,7 @@ import { getDocumentAnalysisStatus } from '@/utils/documentAnalysis';
 // Custom Hook natin!
 import { useStudentProfile } from '@/hooks/useStudentProfile';
 import { useDarkMode } from '@/hooks/useDarkMode';
+import { Colors } from '@/constants/colors';
 
 const menuItems = [
   { icon: 'verified', label: 'Verification Status', route: '/students/verification-status' },
@@ -103,8 +104,6 @@ export default function ProfileScreen() {
   const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
   const accentText = isDark ? colors.accent : colors.primary;
   const subtle = isDark ? '#263449' : '#F1F5F9';
-  const verificationColor = isRejected ? accentText : colors.textSecondary;
-  const verificationFill = isRejected ? accentSurface : subtle;
   const validSkills = skills.filter((skill) => typeof skill === 'string' && skill.trim());
   const displayRating = Number.isFinite(rating) ? Math.max(0, Math.min(rating, 5)) : 0;
 
@@ -119,15 +118,15 @@ export default function ProfileScreen() {
     setAddSkillModalVisible(true);
   };
 
-  const renderSectionHeader = (title: string, description: string, action: string, onPress: () => void, icon: keyof typeof MaterialIcons.glyphMap = 'edit') => (
+  const renderSectionHeader = (title: string, description: string, action: string, onPress: () => void, icon: keyof typeof MaterialIcons.glyphMap = 'edit', accentTitle = false) => (
     <View className="flex-row items-center justify-between gap-3 mb-2 px-1">
       <View className="flex-1">
-        <Text accessibilityRole="header" className="text-sm font-semibold leading-5" style={{ color: colors.text }}>{title}</Text>
+        <Text accessibilityRole="header" className="text-sm font-semibold leading-5" style={{ color: accentTitle ? Colors.primary : colors.text }}>{title}</Text>
         <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{description}</Text>
       </View>
       <TouchableOpacity onPress={onPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`${action} ${title}`} className="min-h-12 flex-row items-center gap-1.5 px-3">
-        <MaterialIcons name={icon} size={16} color={accentText} />
-        <Text className="text-xs font-semibold" style={{ color: accentText }}>{action}</Text>
+        <MaterialIcons name={icon} size={16} color={Colors.primary} />
+        <Text className="text-xs font-semibold" style={{ color: Colors.primary }}>{action}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -182,27 +181,12 @@ export default function ProfileScreen() {
         <StudentHeaderActions />
       </View>
       <ScrollView className="flex-1" contentContainerClassName="w-full max-w-2xl self-center pt-2 pb-6" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}>
-        <View className="mx-6 mb-4 rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-          <View className="flex-row items-center gap-4">
-            <View className="relative">
-              <Avatar uri={profilePicUri} name={String(studentName || 'Student')} size={72} />
-              <TouchableOpacity onPress={handleUploadProfilePic} disabled={uploadingProfilePicture || uploadingDocument !== null} activeOpacity={0.75} hitSlop={6} accessibilityRole="button" accessibilityLabel="Change profile photo" accessibilityState={{ disabled: uploadingProfilePicture || uploadingDocument !== null }} className="absolute bottom-0 right-0 w-9 h-9 items-center justify-center"><MaterialIcons name="camera-alt" size={20} color={accentText} /></TouchableOpacity>
-            </View>
-            <View className="flex-1">
-              <View className="flex-row items-center gap-1.5">
-                <Text className="text-xl font-bold leading-7 tracking-tight shrink" style={{ color: colors.text }} numberOfLines={2}>{String(studentName || 'Student')}</Text>
-                {isVerified && <MaterialIcons name="verified" size={20} color={isDark ? '#6EE7B7' : '#15803D'} accessibilityLabel="Verified account" />}
-              </View>
-              <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{String(studentEmail || '')}</Text>
-            </View>
-          </View>
-          <View className="flex-row flex-wrap items-center gap-3 mt-5 pt-4 border-t" style={{ borderColor: colors.border }}>
-            {!isVerified && <TouchableOpacity onPress={() => router.push('/students/verification-status')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View account verification status" className="min-h-12 flex-row items-center gap-1.5 px-3 rounded-xl" style={{ backgroundColor: verificationFill }}><MaterialIcons name={isRejected ? 'error-outline' : 'shield'} size={17} color={verificationColor} /><Text className="text-xs font-semibold" style={{ color: verificationColor }}>{isRejected ? 'Needs verification update' : 'Not verified'}</Text><MaterialIcons name="chevron-right" size={16} color={verificationColor} /></TouchableOpacity>}
-            <View className="flex-row items-center gap-1.5">
-              <MaterialIcons name={reviewCount > 0 ? 'star' : 'star-outline'} size={18} color={reviewCount > 0 ? '#F59E0B' : colors.textSecondary} />
-              {reviewCount > 0 ? <Text className="text-xs" style={{ color: colors.textSecondary }}><Text className="font-semibold" style={{ color: colors.text }}>{displayRating.toFixed(1)}</Text>{` (${reviewCount} ${reviewCount === 1 ? 'review' : 'reviews'})`}</Text> : <Text className="text-xs" style={{ color: colors.textSecondary }}>No reviews yet</Text>}
-            </View>
-          </View>
+        <View style={{ marginHorizontal: 12 }}>
+          <ProfileIdentityCard name={String(studentName || 'Student')} email={String(studentEmail || '')} avatar={profilePicUri}
+            location={String(location || '')} school={String(school || '')} verified={Boolean(isVerified)} rejected={Boolean(isRejected)}
+            rating={displayRating} reviewCount={reviewCount} photoBusy={uploadingProfilePicture || uploadingDocument !== null}
+            onPhoto={handleUploadProfilePic} onEdit={() => router.push('/edit-profile')}
+            onVerification={() => router.push('/students/verification-status')} />
         </View>
 
         <View className="mx-6 mb-5">
@@ -247,7 +231,7 @@ export default function ProfileScreen() {
         </View>
 
         <View className="mx-6 mb-5">
-          {renderSectionHeader('Availability', 'Let employers know when you can work.', 'Edit', () => setAvailabilityModalVisible(true))}
+          {renderSectionHeader('Availability', 'Let employers know when you can work.', 'Edit', () => setAvailabilityModalVisible(true), 'edit', true)}
           <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
             <TouchableOpacity onPress={() => hasSchedule ? setScheduleExpanded(value => !value) : setAvailabilityModalVisible(true)}
               accessibilityRole="button" accessibilityLabel={hasSchedule ? 'Available schedule' : 'Add available schedule'}

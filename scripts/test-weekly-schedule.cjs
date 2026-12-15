@@ -41,6 +41,7 @@ function fixture(options = {}) {
   const summary = load('components/schedule/WeeklyScheduleSummary.tsx', { react: hooks, 'react-native': { Text: 'span', View: 'div' }, '@/hooks/useDarkMode': { useDarkMode: theme }, '@/utils/weeklySchedule': weekly });
   const Native = { Modal: 'main', View: 'div', ScrollView: 'section', Text: 'span', TouchableOpacity: 'button', TextInput: 'input', Switch: 'input', ActivityIndicator: 'progress', Platform: { OS: 'web' } };
   const component = load('components/schedule/WeeklyScheduleModal.tsx', {
+    '@/constants/colors': load('constants/colors.ts'),
     react: hooks, 'react-native': Native, '@/hooks/useDarkMode': { useDarkMode: theme }, '@/utils/weeklySchedule': weekly,
     '@/hooks/useToast': { ToastViewport: () => null },
     '@expo/vector-icons': { MaterialIcons: icon }, '@react-native-community/datetimepicker': { __esModule: true, default: 'input', DateTimePickerAndroid: {} },

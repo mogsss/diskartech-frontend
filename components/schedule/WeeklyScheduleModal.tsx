@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ToastViewport } from '@/hooks/useToast';
 import { ActivityIndicator, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '@/constants/colors';
 
 interface Props {
   visible: boolean;
@@ -61,11 +62,11 @@ export default function WeeklyScheduleModal({ visible, value, mode, defaultToTod
     opened.current = visible;
   }, [visible, value, mode, defaultToToday]);
 
-  const accent = colors.primary;
+  const student = mode === 'student';
+  const accent = student ? Colors.primary : colors.primary;
   const tint = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
   const field = isDark ? colors.background : '#F8FAFC';
   const muted = isDark ? '#263449' : '#F1F5F9';
-  const student = mode === 'student';
   const nextDay = activeDay ? WEEK_DAYS[(WEEK_DAYS.indexOf(activeDay) + 1) % 7] : 'Tue';
   const overnight = end < start;
   const completeDays = draft.days.filter(day => draft.slots.some(slot => slot.day_of_week === day)).length;
@@ -173,9 +174,9 @@ export default function WeeklyScheduleModal({ visible, value, mode, defaultToTod
   };
 
   const textAction = (label: string, action: () => void, icon: keyof typeof MaterialIcons.glyphMap) => (
-    <TouchableOpacity onPress={action} disabled={saving} accessibilityRole="button" accessibilityState={{ disabled: saving }}
+    <TouchableOpacity onPress={action} disabled={saving} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: saving }}
       style={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: saving ? 0.5 : 1 }}>
-      <MaterialIcons name={icon} size={18} color={accent} />
+      <MaterialIcons name={icon} size={18} color={accent} accessible={false} />
       <Text style={{ color: accent, fontSize: 12, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
     </TouchableOpacity>
   );
@@ -186,7 +187,7 @@ export default function WeeklyScheduleModal({ visible, value, mode, defaultToTod
   </View>;
 
   const renderHours = (day: WeekDay, slots: ScheduleSlot[]) => (
-    <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
+    <View style={{ paddingHorizontal: student ? 12 : 16, paddingBottom: 16, gap: 12 }}>
       <View style={{ height: 1, backgroundColor: colors.border, marginBottom: 2 }} />
       {slots.length > 0 && <View style={{ gap: 8 }}>
         {slots.map(slot => <View key={`${slot.start_time}-${slot.end_time}`} style={{ paddingLeft: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: field, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -205,12 +206,13 @@ export default function WeeklyScheduleModal({ visible, value, mode, defaultToTod
             const checked = slots.some(value => sameSlot(value, slot));
             return <TouchableOpacity key={preset.label} onPress={() => checked ? remove(slot) : add(slot)} disabled={saving}
               accessibilityRole="checkbox" accessibilityLabel={`${preset.label}, ${slotLabel(slot)}, ${DAY_NAMES[day]}`} accessibilityState={{ checked, disabled: saving }}
-              style={{ flexBasis: '47%', flexGrow: 1, minHeight: 72, padding: 12, borderRadius: 12, backgroundColor: checked ? tint : field, borderWidth: 1, borderColor: checked ? accent : colors.border, gap: 6 }}>
+              aria-checked={checked}
+              style={{ flexBasis: '47%', flexGrow: 1, minHeight: student ? 66 : 72, padding: 12, borderRadius: 12, backgroundColor: checked ? tint : field, borderWidth: 1, borderColor: checked ? accent : colors.border, gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
                 <MaterialIcons name={checked ? 'check-circle' : preset.icon} size={16} color={accent} />
                 <Text style={{ flex: 1, color: checked ? accent : colors.text, fontWeight: '600', fontSize: 12 }}>{preset.label}</Text>
               </View>
-              <Text style={{ color: colors.textSecondary, fontSize: 10, lineHeight: 16 }}>{preset.label === 'Whole day' ? 'Full day · 24 hours' : `${formatTime(preset.start)} – ${formatTime(preset.end)}${preset.next ? '\nEnds next day' : ''}`}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: student ? 11 : 10, lineHeight: 17 }}>{preset.label === 'Whole day' ? 'Full day · 24 hours' : `${formatTime(preset.start)} – ${formatTime(preset.end)}${preset.next ? '\nEnds next day' : ''}`}</Text>
             </TouchableOpacity>;
           })}
         </View>
@@ -258,6 +260,7 @@ export default function WeeklyScheduleModal({ visible, value, mode, defaultToTod
             const checked = copyDays.includes(value);
             return <TouchableOpacity key={value} disabled={saving} onPress={() => setCopyDays(checked ? copyDays.filter(d => d !== value) : [...copyDays, value])}
               accessibilityRole="checkbox" accessibilityLabel={`Copy to ${DAY_NAMES[value]}`} accessibilityState={{ checked, disabled: saving }}
+              aria-checked={checked}
               style={{ minHeight: 44, minWidth: 60, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: checked ? accent : colors.border, backgroundColor: checked ? tint : colors.surface, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: checked ? accent : colors.text, fontSize: 12, fontWeight: '600' }}>{value}</Text>
             </TouchableOpacity>;
@@ -276,21 +279,37 @@ export default function WeeklyScheduleModal({ visible, value, mode, defaultToTod
   return <Modal visible={visible} animationType="slide" onRequestClose={close}>
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom }} accessibilityViewIsModal>
       <View style={{ backgroundColor: colors.surface, borderBottomWidth: 1, borderColor: colors.border }}>
-        <View style={{ width: '100%', maxWidth: 672, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ width: 40, height: 40, backgroundColor: tint, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}><MaterialIcons name="calendar-today" size={20} color={accent} /></View>
+        <View style={{ width: '100%', maxWidth: student ? 720 : 672, alignSelf: 'center', paddingHorizontal: student ? 12 : 20, paddingVertical: student ? 10 : 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ width: 40, height: 40, backgroundColor: student ? 'transparent' : tint, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}><MaterialIcons name="calendar-today" size={22} color={accent} /></View>
           <View style={{ flex: 1 }}>
             <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{student ? 'Your availability' : 'Work schedule'}</Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 3 }}>Weekly · Philippine time</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 3 }}>{student ? 'Your free hours, every week' : 'Weekly · Philippine time'}</Text>
           </View>
           <TouchableOpacity onPress={close} disabled={saving} accessibilityRole="button" accessibilityLabel="Close schedule editor" style={{ padding: 12, marginRight: -10 }}><MaterialIcons name="close" size={22} color={colors.textSecondary} /></TouchableOpacity>
         </View>
       </View>
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 22, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-        <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', gap: 18 }}>
-          <View style={{ paddingHorizontal: 4, gap: 8 }}>
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: student ? 12 : 16, paddingTop: student ? 16 : 22, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+        <View style={{ width: '100%', maxWidth: student ? 696 : 640, alignSelf: 'center', gap: student ? 14 : 18 }}>
+          {student ? <View style={{ borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 16 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: accent, fontSize: 26, lineHeight: 34, fontWeight: '700' }}>{hours}</Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>hours / week</Text>
+              </View>
+              <View style={{ width: 1, height: 36, backgroundColor: colors.border }} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontSize: 26, lineHeight: 34, fontWeight: '700' }}>{draft.days.length}</Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{draft.days.length === 1 ? 'day selected' : 'days selected'}</Text>
+              </View>
+              <View style={{ alignSelf: 'flex-start', borderRadius: 8, backgroundColor: muted, paddingHorizontal: 8, paddingVertical: 5 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 10, fontWeight: '600' }}>PH time</Text>
+              </View>
+            </View>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 19, marginTop: 12 }}>Choose a day and add the hours you are free to work.</Text>
+          </View> : <View style={{ paddingHorizontal: 4, gap: 8 }}>
             <Text style={{ color: colors.text, fontSize: 24, fontWeight: '700', lineHeight: 32 }}>{student ? 'When can you work?' : 'When do you need help?'}</Text>
             <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 22 }}>{student ? 'Turn on a day, then choose the hours you are free.' : 'Turn on a work day, then choose the hours needed.'}</Text>
-          </View>
+          </View>}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 4 }}>
             <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>Your week</Text>
             <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, backgroundColor: muted }}>
@@ -299,26 +318,28 @@ export default function WeeklyScheduleModal({ visible, value, mode, defaultToTod
           </View>
           {!!error && errorArea === 'page' && errorMessage()}
           {!!notice && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 20, paddingHorizontal: 4 }}>{notice}</Text>}
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: student ? 8 : 10 }}>
             {WEEK_DAYS.map(day => {
               const selected = draft.days.includes(day);
               const expanded = selected && activeDay === day;
               const slots = draft.slots.filter(slot => slot.day_of_week === day);
               const summary = slots.length ? slots.map(slotLabel).join('\n') : selected ? 'Choose hours' : student ? 'Not available' : 'No work scheduled';
-              return <View key={day} style={{ backgroundColor: colors.surface, borderRadius: 18, borderWidth: 1, borderColor: expanded ? accent : colors.border, overflow: 'hidden' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 16, paddingRight: 8 }}>
+              return <View key={day} style={{ backgroundColor: colors.surface, borderRadius: student ? 16 : 18, borderWidth: 1, borderColor: expanded ? accent : colors.border, overflow: 'hidden' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: student ? 12 : 16, paddingRight: 8 }}>
                   <TouchableOpacity onPress={() => openDay(day)} disabled={saving} accessibilityRole="button" accessibilityLabel={`Edit ${DAY_NAMES[day]} hours`} accessibilityState={{ expanded, disabled: saving }}
-                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingRight: 4, minHeight: 78 }}>
-                    <View style={{ width: 38, height: 42, borderRadius: 11, backgroundColor: selected ? tint : muted, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ color: selected ? accent : colors.textSecondary, fontSize: 11, fontWeight: '700' }}>{day}</Text>
+                    aria-expanded={expanded}
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: student ? 12 : 16, paddingRight: 4, minHeight: student ? 64 : 78 }}>
+                    <View style={{ width: student ? 34 : 38, height: student ? 36 : 42, borderRadius: 10, backgroundColor: student && selected ? accent : selected ? tint : muted, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ color: student && selected ? '#FFFFFF' : selected ? accent : colors.textSecondary, fontSize: 11, fontWeight: '700' }}>{day}</Text>
                     </View>
                     <View style={{ flex: 1, gap: 4 }}>
                       <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>{DAY_NAMES[day]}</Text>
-                      <Text style={{ color: selected && !slots.length ? accent : colors.textSecondary, fontSize: 11, lineHeight: 18 }}>{expanded && slots.length ? `${slots.length} ${slots.length === 1 ? 'time range' : 'time ranges'}` : summary}</Text>
+                      <Text style={{ color: selected && !slots.length ? accent : colors.textSecondary, fontSize: student ? 12 : 11, lineHeight: 19 }}>{expanded && slots.length ? `${slots.length} ${slots.length === 1 ? 'time range' : 'time ranges'}` : summary}</Text>
                     </View>
                     {selected && <MaterialIcons name={expanded ? 'expand-less' : 'expand-more'} size={18} color={colors.textSecondary} />}
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => toggleDay(day)} disabled={saving} accessibilityRole="switch" accessibilityLabel={`${DAY_NAMES[day]} ${student ? 'availability' : 'work day'}`} accessibilityState={{ checked: selected, disabled: saving }}
+                    aria-checked={selected}
                     style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
                     <View style={{ width: 38, height: 24, borderRadius: 12, backgroundColor: selected ? accent : (isDark ? '#475569' : '#CBD5E1'), justifyContent: 'center', paddingHorizontal: 3, alignItems: selected ? 'flex-end' : 'flex-start' }}>
                       <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>{selected && <MaterialIcons name="check" size={12} color={accent} />}</View>
@@ -336,12 +357,12 @@ export default function WeeklyScheduleModal({ visible, value, mode, defaultToTod
         </View>
       </ScrollView>
       <View style={{ borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
-        <View style={{ width: '100%', maxWidth: 672, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14, gap: 10 }}>
+        <View style={{ width: '100%', maxWidth: student ? 720 : 672, alignSelf: 'center', paddingHorizontal: student ? 12 : 20, paddingTop: 10, paddingBottom: 14, gap: 10 }}>
           <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'center' }}>{custom ? 'Tap Add hours to keep this time range' : copy && copyDays.length ? 'Tap Apply hours to confirm those days' : draft.days.length ? completeDays === draft.days.length ? `${draft.days.length} ${draft.days.length === 1 ? 'day' : 'days'} · ${hours} ${Number(weeklyHours(draft.slots)) === 1 ? 'hour' : 'hours'} per week` : `Add hours for ${draft.days.length - completeDays} more ${draft.days.length - completeDays === 1 ? 'day' : 'days'}` : 'Select at least one day'}</Text>
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <TouchableOpacity onPress={close} disabled={saving} accessibilityRole="button" style={{ minWidth: 76, minHeight: 52, padding: 12, justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600' }}>Cancel</Text></TouchableOpacity>
+            <TouchableOpacity onPress={close} disabled={saving} accessibilityRole="button" style={{ minWidth: student ? 96 : 76, minHeight: student ? 48 : 52, padding: 12, borderRadius: 12, borderWidth: student ? 1 : 0, borderColor: accent, justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: student ? accent : colors.textSecondary, fontSize: 13, fontWeight: '600' }}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity onPress={() => void save()} disabled={saveDisabled} accessibilityRole="button" accessibilityState={{ disabled: saveDisabled, busy: saving }}
-              style={{ flex: 1, minHeight: 52, padding: 14, borderRadius: 12, backgroundColor: accent, opacity: !draft.days.length || pendingInput ? 0.45 : 1, alignItems: 'center', justifyContent: 'center' }}>
+              style={{ flex: 1, minHeight: student ? 48 : 52, padding: 14, borderRadius: 12, backgroundColor: accent, opacity: !draft.days.length || pendingInput ? 0.45 : 1, alignItems: 'center', justifyContent: 'center' }}>
               {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center' }}>{saveLabel}</Text>}
             </TouchableOpacity>
           </View>

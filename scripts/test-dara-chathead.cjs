@@ -106,7 +106,7 @@ function providerFixture(initialPath = '/students/home') {
   const Provider = load('components/common/DaraSupportProvider.tsx', {
     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@react-native-async-storage/async-storage': { multiGet: async keys => { if (pending) await pending; return keys.map(key => [key, storage.get(key) ?? null]); } },
-    'expo-router': { router: { push: route => routes.push(route) }, usePathname: () => pathname },
+    'expo-router': { router: { push: route => routes.push(route) }, usePathname: () => pathname, useGlobalSearchParams: () => ({}) },
     'react-native': { View: 'ScreenContainer' },
     '@/components/common/StartupConsentGate': { useStartupConsent: () => accepted },
     '@/utils/daraChathead': geometry, './DaraChathead': 'Bubble', './SupportAiModal': 'SupportModal',
@@ -123,6 +123,13 @@ function providerFixture(initialPath = '/students/home') {
   };
   return f;
 }
+
+test('only application detail screens supply a single valid application context', () => {
+  assert.equal(geometry.daraApplicationContext('/students/application-details', '101'), 101);
+  assert.equal(geometry.daraApplicationContext('/employer/applicant-details', '102'), 102);
+  assert.equal(geometry.daraApplicationContext('/students/job-details', '101'), undefined);
+  for (const value of [['101'], '-1', '1.2', 'NaN', '9007199254740993', undefined]) assert.equal(geometry.daraApplicationContext('/students/application-details', value), undefined);
+});
 
 test('bounds clear safe areas and floating tabs, and docking clamps both edges', () => {
   const b = geometry.daraBounds(390, 844, { top: 44, bottom: 34, left: 0, right: 0 });
