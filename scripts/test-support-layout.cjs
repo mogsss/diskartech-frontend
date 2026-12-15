@@ -121,6 +121,18 @@ test('reset aborts a pending request and a late response cannot restore the old 
   assert.equal(f.node('Input').editable, true);
 });
 
+test('reopening after a session token refresh aborts old work and permits a new request', async () => {
+  const f = conversation(); await f.settle();
+  const oldSend = f.send('old question'); await tick();
+  f.show(false); f.switchAccount(); f.show(true); await f.settle();
+  assert.equal(f.requests[0].config.signal.aborted, true);
+  f.requests[0].resolve({ data: { user_id: '1', reply: 'STALE FACT' } }); await oldSend;
+  const newSend = f.send('new question'); await tick();
+  assert.equal(f.requests.length, 2);
+  f.requests[1].resolve({ data: { user_id: '1', reply: 'fresh reply' } }); await newSend; f.render();
+  assert.match(f.content(), /fresh reply/); assert.doesNotMatch(f.content(), /STALE FACT/);
+});
+
 test('switching session during a request discards private replies and old messages', async () => {
   const f = conversation(); await f.settle();
   const sending = f.send('account question'); await tick(); f.switchAccount();

@@ -103,7 +103,7 @@ export default function SupportAiModal({
         const token = await AsyncStorage.getItem('userToken');
         if (!token) throw new Error('Session unavailable');
         if (sessionToken.current && sessionToken.current !== token) {
-          generation.current++; pending.current?.abort(); setIsLoading(false);
+          generation.current++; pending.current?.abort(); pending.current = null; setIsLoading(false);
           setMessages([getInitialMessage()]);
         }
         sessionToken.current = token;
