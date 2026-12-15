@@ -2,6 +2,16 @@
 
 Students, employers, and households share the Notifications screen.
 
+The compact activity feed uses a plain back control, an unread count, red-underlined
+category tabs and wider notification rows with plain icons. Unread updates use a
+bold title and a dot as well as explicit accessibility labels. Category and time
+appear above each title; read entries use lighter title weight. Selection uses
+checkbox semantics and a red outline. Empty filters have a centered state, while
+announcements retain their full-text modal. Red accents match the Search action
+in both themes; verified/review states retain semantic green/amber. Tap feedback,
+44px minimum controls, safe areas and wrapping metadata support smaller screens.
+No notification subscriptions, source merging or persistence rules changed.
+
 - Long press a notification, or tap **Select**, to enter selection mode.
 - Tap cards to toggle their checkboxes. **Select all** and **Deselect all** apply
   to the current filter. Changing filters or pressing Back exits selection.

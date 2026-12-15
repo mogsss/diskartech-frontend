@@ -1,6 +1,7 @@
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import api from '@/api/axios';
 import NotificationCard from '@/components/ui/NotificationCard';
+import { Colors } from '@/constants/colors';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import {
@@ -82,7 +83,7 @@ function formatNotificationTime(ms: number): string {
 const incomingMsgCache = new Map<string, { text: string; ms: number }>();
 
 export default function NotificationsScreen() {
-  const { colors } = useDarkMode();
+  const { colors, isDark } = useDarkMode();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const [apiNotifications, setApiNotifications] = useState<any[]>([]);
@@ -702,8 +703,8 @@ export default function NotificationsScreen() {
   return (
     <View style={{ backgroundColor: colors.background }} className="flex-1">
       <SafeStatusBar backgroundColor={colors.background} withSpacer={false} />
-      <View className="w-full max-w-2xl self-center px-5 pb-3" style={{ paddingTop: insets.top + 8 }}>
-        <View className="flex-row items-center gap-3">
+      <View className="w-full max-w-2xl self-center px-4 pb-2" style={{ paddingTop: insets.top + 8 }}>
+        <View className="flex-row items-center gap-2">
           <TouchableOpacity
             onPress={() => { if (!working) { if (selectionMode) exitSelection(); else router.back(); } }}
             disabled={working}
@@ -713,7 +714,7 @@ export default function NotificationsScreen() {
           >
             <MaterialIcons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
-          <Text style={{ color: colors.text }} className="flex-1 text-xl font-bold">{selectionMode ? `${selectedCount} selected` : 'Notifications'}</Text>
+          <Text style={{ color: colors.text, letterSpacing: -0.6 }} className="flex-1 text-2xl font-bold">{selectionMode ? `${selectedCount} selected` : 'Notifications'}</Text>
           {combinedNotifications.length > 0 && <TouchableOpacity
             onPress={() => {
               if (!selectionMode) { setSelectionMode(true); return; }
@@ -724,14 +725,16 @@ export default function NotificationsScreen() {
             accessibilityLabel={selectionMode ? allVisibleSelected ? 'Deselect all notifications in this filter' : 'Select all notifications in this filter' : 'Select notifications'}
             className="min-h-11 items-center justify-center px-2"
           >
-            <Text className="text-xs font-semibold" style={{ color: actionsDisabled ? colors.textSecondary : colors.accent }}>{selectionMode ? allVisibleSelected ? 'Deselect all' : 'Select all' : 'Select'}</Text>
+            <Text className="text-xs font-semibold" style={{ color: actionsDisabled ? colors.textSecondary : Colors.primary }}>{selectionMode ? allVisibleSelected ? 'Deselect all' : 'Select all' : 'Select'}</Text>
           </TouchableOpacity>}
         </View>
-        <View className="mt-4 flex-row items-center justify-between gap-3">
+        <View className="mt-3 flex-row items-center justify-between gap-2 px-1">
           <View className="flex-1 flex-row items-center gap-2">
-            <View className="h-2 w-2 rounded-full" style={{ backgroundColor: unreadCount > 0 ? colors.accent : colors.textSecondary }} />
+            {unreadCount > 0 && !screenLoading && !selectionMode && <View className="min-w-6 items-center justify-center rounded-lg px-1.5 py-1" style={{ backgroundColor: Colors.primary }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>{unreadCount}</Text>
+            </View>}
             <Text style={{ color: colors.textSecondary }} className="flex-1 text-xs">
-              {selectionMode ? 'Tap notifications to select.' : screenLoading ? 'Loading your updates...' : unreadCount > 0 ? unreadCount + ' unread notification' + (unreadCount === 1 ? '' : 's') : "You're all caught up"}
+              {selectionMode ? 'Choose items to delete' : screenLoading ? 'Loading updates...' : unreadCount > 0 ? 'Unread updates' : "You're all caught up"}
             </Text>
           </View>
           <TouchableOpacity
@@ -743,16 +746,16 @@ export default function NotificationsScreen() {
             accessibilityRole="button"
             accessibilityLabel={selectionMode ? `Delete ${selectedCount} selected notifications` : 'Mark all notifications as read'}
             accessibilityState={{ disabled: actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0), busy: working }}
-            className="min-h-11 flex-row items-center gap-1.5 rounded-xl px-3"
+            className="min-h-11 flex-row items-center gap-1.5 px-1"
           >
-            {working ? <ActivityIndicator size="small" color={colors.accent} /> : <MaterialIcons name={selectionMode ? 'delete-outline' : 'done-all'} size={19} color={actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0) ? colors.textSecondary : colors.accent} />}
-            <Text style={{ color: actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0) ? colors.textSecondary : colors.accent }} className="text-xs font-semibold">{selectionMode ? 'Delete' : 'Mark all read'}</Text>
+            {working ? <ActivityIndicator size="small" color={Colors.primary} /> : <MaterialIcons name={selectionMode ? 'delete-outline' : 'done-all'} size={20} color={actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0) ? colors.textSecondary : Colors.primary} accessible={false} />}
+            <Text style={{ color: actionsDisabled || (selectionMode ? selectedCount === 0 : unreadCount === 0) ? colors.textSecondary : Colors.primary }} className="text-xs font-semibold">{selectionMode ? 'Delete' : 'Mark all read'}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       <View className="w-full max-w-2xl self-center border-b" style={{ borderBottomColor: colors.border }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-5 pb-4 pt-1">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-5 px-5 pt-2">
           {filterTabs.map((tab) => {
             const selected = activeTab === tab.key;
             return (
@@ -763,14 +766,13 @@ export default function NotificationsScreen() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 accessibilityLabel={tab.label + ', ' + tab.count + ' notifications'}
-                className="min-h-11 flex-row items-center gap-2 rounded-xl border px-3"
-                style={{ backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }}
+                className="min-h-12 flex-row items-center gap-1.5 border-b-2 pb-3 pt-2"
+                style={{ borderBottomColor: selected ? Colors.primary : 'transparent' }}
               >
-                <MaterialIcons name={tab.icon} size={17} color={selected ? '#FFFFFF' : colors.textSecondary} />
-                <Text className="text-xs font-semibold" style={{ color: selected ? '#FFFFFF' : colors.textSecondary }}>{tab.label}</Text>
-                <View className="min-w-5 items-center rounded-md px-1.5 py-0.5" style={{ backgroundColor: selected ? 'rgba(255,255,255,0.18)' : colors.background }}>
-                  <Text className="text-[10px] font-semibold" style={{ color: selected ? '#FFFFFF' : colors.textSecondary }}>{tab.count}</Text>
-                </View>
+                <Text className="text-sm font-semibold" style={{ color: selected ? colors.text : colors.textSecondary }}>{tab.label}</Text>
+                {tab.count > 0 && <View className="min-w-5 items-center rounded-md px-1.5 py-0.5" style={{ backgroundColor: selected ? Colors.primary : colors.surface }}>
+                  <Text className="text-[11px] font-semibold" style={{ color: selected ? '#FFFFFF' : colors.textSecondary }}>{tab.count}</Text>
+                </View>}
               </TouchableOpacity>
             );
           })}
@@ -782,7 +784,7 @@ export default function NotificationsScreen() {
       </TouchableOpacity>}
       {screenLoading ? (
         <View className="flex-1 items-center justify-center gap-3">
-          <ActivityIndicator size="small" color={colors.accent} />
+          <ActivityIndicator size="small" color={Colors.primary} />
           <Text className="text-xs" style={{ color: colors.textSecondary }}>Getting your notifications...</Text>
         </View>
       ) : (
@@ -792,29 +794,29 @@ export default function NotificationsScreen() {
           extraData={{ selectionMode, selectedIds, working }}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
-          contentContainerClassName="w-full max-w-2xl self-center px-5 pt-5"
+          contentContainerClassName="w-full max-w-2xl self-center px-4 pt-5"
           contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }}
           ListHeaderComponent={filteredList.length > 0 ? (
-            <View className="mb-4 flex-row items-center justify-between gap-3">
+            <View className="mb-3 flex-row items-center justify-between gap-3 px-1">
               <View className="flex-1">
-                <Text style={{ color: colors.text }} className="text-sm font-semibold">Latest activity</Text>
-                {!selectionMode && <Text className="mt-1 text-[11px]" style={{ color: colors.textSecondary }}>Long press to select notifications</Text>}
+                <Text style={{ color: colors.text }} className="text-sm font-semibold">{activeTab === 'all' ? 'Your activity' : filterTabs.find(tab => tab.key === activeTab)?.label}</Text>
+                {!selectionMode && <Text className="mt-1 text-xs" style={{ color: colors.textSecondary }}>Hold an update to select it</Text>}
               </View>
               <View className="flex-row items-center gap-1">
                 <MaterialIcons name="arrow-downward" size={13} color={colors.textSecondary} />
-                <Text style={{ color: colors.textSecondary }} className="text-[11px]">Newest first</Text>
+                <Text style={{ color: colors.textSecondary }} className="text-xs">Recent</Text>
               </View>
             </View>
           ) : null}
           ListEmptyComponent={
-            <View className="mt-8 items-center rounded-3xl border px-6 py-10" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-              <View className="h-16 w-16 items-center justify-center">
-                <MaterialIcons name="notifications-none" size={30} color={colors.accent} />
+            <View className="flex-1 items-center justify-center px-7 py-12">
+              <View className="h-20 w-20 items-center justify-center rounded-3xl" style={{ backgroundColor: isDark ? '#3A2630' : '#FFF0F1' }}>
+                <MaterialIcons name={activeTab === 'messages' ? 'chat-bubble-outline' : activeTab === 'applications' ? 'work-outline' : 'notifications-none'} size={34} color={Colors.primary} accessible={false} />
               </View>
-              <Text style={{ color: colors.text }} className="mt-5 text-center text-base font-semibold">
-                {activeTab === 'all' ? 'No notifications yet' : 'No ' + activeTab + ' yet'}
+              <Text style={{ color: colors.text }} className="mt-5 text-center text-lg font-bold">
+                {activeTab === 'all' ? 'Nothing here just yet' : activeTab === 'messages' ? 'No message updates' : activeTab === 'applications' ? 'No application updates' : 'No updates yet'}
               </Text>
-              <Text style={{ color: colors.textSecondary }} className="mt-2 text-center text-xs leading-5">
+              <Text style={{ color: colors.textSecondary }} className="mt-2 text-center text-sm leading-6">
                 {userRole === 'student'
                   ? 'Job updates, interview invitations, and messages will appear here.'
                   : 'New applicants, account updates, and messages will appear here.'}
@@ -843,7 +845,7 @@ export default function NotificationsScreen() {
             <ScrollView className="shrink" showsVerticalScrollIndicator>
               <Text className="text-sm leading-6" style={{ color: colors.textSecondary }}>{openedAnnouncement?.message}</Text>
             </ScrollView>
-            <TouchableOpacity onPress={() => setOpenedAnnouncement(null)} accessibilityRole="button" className="mt-5 min-h-12 items-center justify-center rounded-xl" style={{ backgroundColor: colors.primary }}>
+            <TouchableOpacity onPress={() => setOpenedAnnouncement(null)} accessibilityRole="button" className="mt-5 min-h-12 items-center justify-center rounded-xl" style={{ backgroundColor: Colors.primary }}>
               <Text className="font-semibold text-white">Close</Text>
             </TouchableOpacity>
           </View>

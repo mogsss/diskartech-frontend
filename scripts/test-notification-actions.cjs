@@ -250,6 +250,7 @@ function screenFixture({ badge = false, role = 'student', cloud = cloudFixture(r
     '@react-native-async-storage/async-storage': storage.storage,
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: { text: '#111', textSecondary: '#666', border: '#ccc', accent: '#c00', background: '#fff', surface: '#fff' } }) },
     '@/hooks/useToast': { useToast: () => ({ showToast }) },
+    '@/constants/colors': { Colors: { primary: '#D32F2F' } },
     '@/hooks/useAnnouncements': { useAnnouncements: () => ({ items: announcements, error: false, retry() {} }) },
     '@/utils/notificationPreferences': storage,
     '@/utils/notificationActions': cloud.actions,
