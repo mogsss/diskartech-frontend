@@ -12,6 +12,7 @@ import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
 import DrawerMenuButton from '@/components/ui/DrawerMenuButton';
+import DiskarTechWordmark from '@/components/ui/DiskarTechWordmark';
 import api, { STORAGE_URL } from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import AccountHeaderActions from '@/components/common/AccountHeaderActions';
@@ -260,7 +261,7 @@ export default function SharedDashboardScreen() {
       <SafeStatusBar backgroundColor={theme.background} darkBackgroundColor={theme.background} />
       <View style={styles.header}>
         <DrawerMenuButton onPress={() => setDrawerVisible(true)} />
-        <Text style={{ flex: 1, fontSize: 20, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4, color: theme.foreground }}>Dashboard</Text>
+        <DiskarTechWordmark />
         <AccountHeaderActions />
       </View>
 

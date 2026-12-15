@@ -22,7 +22,7 @@ function load(relative, dependencies) {
 
 function harness(role = 'student') {
   const slots = []; let cursor = 0;
-  const toasts = []; const calls = []; const events = [];
+  const toasts = []; const calls = []; const events = []; const storageWrites = [];
   const react = {
     useState(initial) {
       const index = cursor++;
@@ -47,9 +47,10 @@ function harness(role = 'student') {
     '@expo/vector-icons': { MaterialIcons: 'Icon' }, '@/constants/colors': { Colors: {} },
     '@/hooks/useToast': { useToast: () => ({ showToast: toast => toasts.push(toast) }) },
     '@/utils/phoneNumber': load('utils/phoneNumber.ts', {}),
+    '@/utils/registrationValidation': load('utils/registrationValidation.ts', { './plainTextInput': load('utils/plainTextInput.ts', {}) }),
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: { border: '#CCC' }, isDark: false }) },
     '@/api/axios': { post: async (...args) => { calls.push(args); return { data: { status: 'success', user: {} } }; } },
-    '@react-native-async-storage/async-storage': { setItem: async () => {} },
+    '@react-native-async-storage/async-storage': { setItem: async (...args) => { storageWrites.push(args); } },
   };
   dependencies['@/hooks/useRegistrationKeyboard'] = load('hooks/useRegistrationKeyboard.ts', dependencies);
   const screen = load(`app/auth/${role}-register.tsx`, dependencies).default;
@@ -65,7 +66,7 @@ function harness(role = 'student') {
     return node?.props ? text(node.props.children) : '';
   }
   const app = {
-    toasts, calls, events, dependencies,
+    toasts, calls, events, storageWrites, dependencies,
     render() { cursor = 0; nodes = []; walk(screen()); return app; },
     find(type) { app.render(); return nodes.find(node => node.type === type); },
     field(label) { app.render(); return nodes.find(node => node.type === 'InputField' && node.props.label === label)?.props; },
@@ -272,3 +273,102 @@ for (const role of ['employer', 'household']) {
     app.field('Confirm Password').onSubmitEditing(); assert.equal(app.calls.length, 0);
   });
 }
+
+for (const role of ['student', 'employer', 'household']) {
+  const credentials = app => {
+    app.input('Email Address', 'juan@example.test');
+    app.input('Password', 'Password123!'); app.input('Confirm Password', 'Password123!');
+  };
+  test(`${role}: previous-step navigation keeps personal, optional, location and account inputs`, () => {
+    const app = harness(role);
+    app.input('Middle Name (Optional)', 'Dela Cruz');
+    app.readyForAccount(); credentials(app);
+    app.find('BaseRegisterScreen').props.onStepChange(1);
+    assert.equal(app.step(), 1);
+    assert.equal(app.field('First Name').value, 'Juan');
+    assert.equal(app.field('Middle Name (Optional)').value, 'Dela Cruz');
+    app.find('BaseRegisterScreen').props.onStepChange(3);
+    assert.equal(app.step(), 1, 'future steps cannot bypass validation');
+    app.next(); assert.equal(app.step(), 2); app.next(); assert.equal(app.step(), 3);
+    assert.equal(app.field('Email Address').value, 'juan@example.test');
+    assert.equal(app.field('Password').value, 'Password123!');
+    assert.equal(app.field('Confirm Password').value, 'Password123!');
+  });
+
+  test(`${role}: optional fields validate live while blank values stay optional`, () => {
+    const app = harness(role);
+    app.input('Middle Name (Optional)', '<b>Juan</b>');
+    assert.match(app.field('Middle Name (Optional)').error, /plain text/);
+    app.input('Middle Name (Optional)', ''); assert.equal(app.field('Middle Name (Optional)').error, '');
+    app.readyForAccount();
+    app.find('BaseRegisterScreen').props.onStepChange(role === 'student' ? 1 : 2);
+    const label = role === 'employer' ? 'House No., Street, Landmark (Optional)' : 'Street, Barangay';
+    app.input(label, 'x'.repeat(501)); assert.match(app.field(label).error, /500/);
+    app.next(); assert.equal(app.step(), role === 'student' ? 1 : 2);
+    app.input(label, ''); assert.equal(app.field(label).error, '');
+  });
+
+  test(`${role}: server errors return to the correct step, keep every value and clear after correction`, async () => {
+    const app = harness(role); app.readyForAccount(); credentials(app);
+    app.dependencies['@/api/axios'].post = async (...args) => { app.calls.push(args); throw { response: { status: 422, data: { errors: { phone: ['This number cannot be used.'] } } } }; };
+    await app.find('PrimaryButton').props.onPress();
+    assert.equal(app.step(), role === 'student' ? 1 : 2);
+    assert.equal(app.field('Phone Number').value, '09123456789');
+    assert.equal(app.field('Phone Number').error, 'This number cannot be used.');
+    assert.equal(app.storageWrites.length, 0);
+    const dialog = app.find('NotificationModal').props; assert.match(dialog.message, /number/);
+    dialog.onPrimaryPress();
+    app.input('Phone Number', '09123456780'); assert.equal(app.field('Phone Number').error, '');
+    while (app.step() < 3) app.next();
+    assert.equal(app.field('Email Address').value, 'juan@example.test');
+    assert.equal(app.field('Password').value, 'Password123!');
+    assert.equal(app.field('Confirm Password').value, 'Password123!');
+    app.dependencies['@/api/axios'].post = async (...args) => { app.calls.push(args); return { data: { status: 'success', user: {} } }; };
+    await app.find('PrimaryButton').props.onPress();
+    assert.equal(app.calls.length, 2); assert.equal(app.calls[1][1].phone, '09123456780');
+    assert.equal(app.calls[1][1].password, 'Password123!');
+  });
+
+  test(`${role}: offline errors keep credentials and repeated submit taps create only one request`, async () => {
+    const app = harness(role); app.readyForAccount(); credentials(app);
+    let rejectRequest;
+    app.dependencies['@/api/axios'].post = (...args) => { app.calls.push(args); return new Promise((_, reject) => { rejectRequest = reject; }); };
+    const submit = app.find('PrimaryButton').props.onPress;
+    const pending = submit(); await submit();
+    assert.equal(app.calls.length, 1);
+    app.find('BaseRegisterScreen').props.onStepChange(1); assert.equal(app.step(), 3);
+    rejectRequest(new Error('Offline')); await pending;
+    assert.match(app.find('NotificationModal').props.message, /entries have been kept/);
+    assert.equal(app.field('Email Address').value, 'juan@example.test');
+    assert.equal(app.field('Password').value, 'Password123!');
+    assert.equal(app.storageWrites.length, 0);
+  });
+
+  test(`${role}: validation toasts name incomplete fields rather than an app failure`, () => {
+    const app = harness(role); app.next();
+    assert.equal(app.toasts.at(-1).title, 'Incomplete fields');
+    app.readyForAccount();
+    app.input('Email Address', 'invalid');
+    app.find('PrimaryButton').props.onPress();
+    assert.equal(app.toasts.at(-1).title, 'Check your input');
+  });
+}
+
+test('Android Back returns to the previous form step, and submitting blocks navigation', () => {
+  const app = harness('student'); app.readyForAccount();
+  let handler; const cleanups = [];
+  const Base = load('components/ui/BaseRegisterScreen.tsx', {
+    ...app.dependencies,
+    react: { ...app.dependencies.react, useEffect: effect => { cleanups.push(effect()); } },
+    'react-native': { ...app.dependencies['react-native'], Platform: { OS: 'android' }, useWindowDimensions: () => ({ width: 375 }),
+      BackHandler: { addEventListener: (_, callback) => { handler = callback; return { remove() {} }; } } },
+    '@react-navigation/native': { useIsFocused: () => true }, 'expo-status-bar': { StatusBar: 'StatusBar' },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 24, bottom: 16 }) },
+  }).default;
+  Base(app.find('BaseRegisterScreen').props);
+  assert.equal(handler(), true); assert.equal(app.step(), 2);
+  assert.equal(app.field('School Name').value, 'Test School');
+  Base({ ...app.find('BaseRegisterScreen').props, submitting: true });
+  assert.equal(handler(), true); assert.equal(app.step(), 2);
+  cleanups.forEach(cleanup => cleanup?.());
+});

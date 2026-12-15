@@ -1,6 +1,5 @@
-import { MaterialIcons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, Keyboard, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Image, Keyboard, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clampDara, daraBounds, DARA_COLOR, DARA_IDLE_MS, DARA_IDLE_OPACITY, DARA_SIZE, snapDara } from '@/utils/daraChathead';
 
@@ -101,9 +100,21 @@ export default function DaraChathead({ visible, onOpen }: { visible: boolean; on
             flex: 1, alignItems: 'center', justifyContent: 'center',
           }}
         >
-          <MaterialIcons name="smart-toy" size={44} color={DARA_COLOR} accessible={false} />
+          <View accessible={false} style={styles.mark}>
+            <View style={styles.logoFrame}>
+              <Image source={require('../../assets/images/diskartech-watermark.png')} resizeMode="contain" accessible={false} style={styles.logo} />
+            </View>
+            <View style={styles.messageTail} />
+          </View>
         </Pressable>
       </Animated.View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  mark: { width: 50, height: 48 },
+  logoFrame: { width: 50, height: 42, overflow: 'hidden' },
+  logo: { position: 'absolute', width: 74, height: 74, left: -11, top: -16, tintColor: DARA_COLOR },
+  messageTail: { position: 'absolute', left: 31, top: 34, width: 0, height: 0, borderTopWidth: 13, borderLeftWidth: 12, borderTopColor: DARA_COLOR, borderLeftColor: 'transparent' },
+});

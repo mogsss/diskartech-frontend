@@ -5,8 +5,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import type { ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,6 +27,7 @@ interface BaseRegisterScreenProps {
   title: string;
   subtitle: string;
   onBack: () => void;
+  onStepChange?: (step: number) => void;
   children: React.ReactNode;
   scrollViewRef?: React.RefObject<ScrollView | null>;
   scrollViewProps?: Pick<ScrollViewProps, 'onScroll' | 'onLayout' | 'onContentSizeChange' | 'scrollEventThrottle'>;
@@ -41,6 +42,7 @@ export default function BaseRegisterScreen({
   title,
   subtitle,
   onBack,
+  onStepChange,
   children,
   scrollViewRef,
   scrollViewProps,
@@ -50,6 +52,14 @@ export default function BaseRegisterScreen({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [pendingRole, setPendingRole] = useState<RegistrationRole | null>(null);
+  useEffect(() => {
+    if (!isFocused || (step === 1 && !submitting)) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!submitting) onBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isFocused, step, submitting, onBack]);
   const stayOnForm = () => setPendingRole(null);
   const switchRole = (role: RegistrationRole) => {
     if (role === activeTab || submitting) return;
@@ -67,7 +77,11 @@ export default function BaseRegisterScreen({
       {/* Back button */}
       <TouchableOpacity 
         onPress={onBack}
-        className="w-10 h-10 items-center justify-center mb-4"
+        disabled={submitting}
+        accessibilityRole="button"
+        accessibilityLabel={step > 1 ? 'Previous registration step' : 'Back'}
+        accessibilityState={{ disabled: submitting }}
+        className="w-11 h-11 items-center justify-center mb-4"
       >
         <MaterialIcons name="arrow-back" size={24} color={colors.text} />
       </TouchableOpacity>
@@ -98,10 +112,11 @@ export default function BaseRegisterScreen({
       </View>
 
       {/* STEP PROGRESS BAR */}
-      <View className="flex-row justify-between items-center mb-8 px-4">
+      <View className="flex-row justify-between items-center mb-2 px-4">
         {stepTitles.map((label, index) => {
           const stepNumber = index + 1;
           const isPassed = step >= stepNumber;
+          const canGoBack = !!onStepChange && stepNumber < step && !submitting;
           return (
             <React.Fragment key={label}>
               {index > 0 && (
@@ -110,7 +125,11 @@ export default function BaseRegisterScreen({
                   className="flex-1 h-[2px] mx-2" 
                 />
               )}
-              <View className="items-center">
+              <TouchableOpacity className="min-h-12 items-center justify-center" disabled={!canGoBack}
+                accessibilityRole="button" accessibilityLabel={`Step ${stepNumber}: ${label}`}
+                accessibilityHint={canGoBack ? 'Return to this step. Your entries will be kept.' : stepNumber === step ? 'Current step.' : 'Complete the current step to continue.'}
+                accessibilityState={{ disabled: !canGoBack, selected: stepNumber === step }}
+                onPress={() => { if (canGoBack) { Keyboard.dismiss(); onStepChange?.(stepNumber); } }}>
                 <View 
                   style={{ backgroundColor: isPassed ? '#DC2626' : (isDark ? colors.surface : '#E2E8F0') }}
                   className="w-9 h-9 rounded-full items-center justify-center"
@@ -128,11 +147,12 @@ export default function BaseRegisterScreen({
                 >
                   {label}
                 </Text>
-              </View>
+              </TouchableOpacity>
             </React.Fragment>
           );
         })}
       </View>
+      <Text className="text-xs text-center mb-6" style={{ color: colors.textSecondary }}>{step > 1 ? 'Tap a previous step to review. Your entries are kept.' : `Step ${step} of ${stepTitles.length}`}</Text>
 
       {/* Page Header */}
       <Text style={{ color: colors.text }} className="text-2xl font-bold mb-1">{title}</Text>
