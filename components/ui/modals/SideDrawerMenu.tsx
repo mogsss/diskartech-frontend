@@ -188,9 +188,9 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
               trackColor={{ false: isDark ? '#526176' : '#CBD5E1', true: Colors.primary }} thumbColor="#FFFFFF" />
           </View>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Log out" onPress={() => setLogoutVisible(true)} activeOpacity={0.75}
-            style={[styles.logout, { borderColor: isDark ? '#83404A' : '#F1C5CA' }]}>
-            <MaterialIcons name="logout" size={21} color={isDark ? '#FF8993' : Colors.primary} accessible={false} />
-            <Text style={[styles.logoutLabel, { color: isDark ? '#FF8993' : Colors.primary }]}>Log out</Text>
+            style={[styles.logout, { borderColor: Colors.primary }]}>
+            <MaterialIcons name="logout" size={21} color={Colors.primary} accessible={false} />
+            <Text style={[styles.logoutLabel, { color: Colors.primary }]}>Log out</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
