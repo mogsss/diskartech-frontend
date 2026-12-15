@@ -7,14 +7,20 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const tick = () => new Promise(setImmediate);
 
-function fixture({ role, onboarding = false, reduced = false, corrupt = false, hold = false } = {}) {
-  const effects = [], routes = [], timers = new Map(); let serial = 0, release;
+function fixture({ role, onboarding = false, reduced = false, corrupt = false, hold = false, painted = true } = {}) {
+  const effects = [], routes = [], timers = new Map(), slots = []; let serial = 0, release, cursor = 0, tree;
   const values = role || corrupt ? ['fixture-token', corrupt ? '{' : JSON.stringify({ role }), String(onboarding)] : [null, null, String(onboarding)];
   const storage = new Promise(resolve => { release = () => resolve(values.map((value, i) => [String(i), value])); });
   if (!hold) release();
   const jsx = (type, props) => ({ type, props });
   const dependencies = {
-    react: { useEffect: effect => effects.push(effect) }, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    react: {
+      useState(initial) { const i = cursor++; if (!(i in slots)) slots[i] = { value: initial }; return [slots[i].value, next => { slots[i].value = next; }]; },
+      useEffect(effect, deps) { const i = cursor++; if (!slots[i] || deps.some((value, n) => value !== slots[i].deps[n])) {
+        const previous = slots[i]; const next = { deps }; slots[i] = next;
+        effects.push(() => { previous?.cleanup?.(); next.cleanup = effect(); });
+      } },
+    }, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { ActivityIndicator: 'Spinner', Image: 'Image', Text: 'Text', View: 'View', StyleSheet: { create: s => s }, useWindowDimensions: () => ({ width: 375, height: 844 }) },
     'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' }, useReducedMotion: () => reduced },
     'expo-router': { router: { replace: route => routes.push(route) } },
@@ -30,11 +36,19 @@ function fixture({ role, onboarding = false, reduced = false, corrupt = false, h
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText;
   vm.runInNewContext(code, { exports, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; },
-    setTimeout(callback, duration) { assert.equal(duration, 240); const id = ++serial; timers.set(id, callback); return id; },
+    setTimeout(callback, duration) { assert.equal(duration, 1200); const id = ++serial; timers.set(id, callback); return id; },
     clearTimeout(id) { timers.delete(id); },
   });
-  const tree = exports.default(); const cleanups = effects.map(effect => effect());
-  return { tree, routes, timers, release, finish() { [...timers.values()].forEach(callback => callback()); timers.clear(); }, stop() { cleanups.forEach(cleanup => cleanup?.()); } };
+  const render = () => { cursor = 0; tree = exports.default(); effects.splice(0).forEach(effect => effect()); };
+  function find(node, type) { if (!node || typeof node !== 'object') return; if (Array.isArray(node)) return node.map(n => find(n, type)).find(Boolean); return node.type === type ? node : find(node.props?.children, type); }
+  const app = { routes, timers, release,
+    layout() { tree.props.onLayout(); render(); },
+    logoReady() { find(tree, 'Image').props.onLoadEnd(); render(); },
+    finish() { [...timers.values()].forEach(callback => callback()); timers.clear(); },
+    stop() { slots.forEach(slot => slot?.cleanup?.()); },
+  };
+  render(); if (painted) { app.layout(); app.logoReady(); }
+  return app;
 }
 
 test('the brief intro and saved session both finish before routing, with one replacement', async () => {
@@ -44,10 +58,11 @@ test('the brief intro and saved session both finish before routing, with one rep
   assert.deepEqual(app.routes, ['/students/(tabs)/home']); app.stop();
 });
 
-test('reduced motion skips the intro delay and preserves account-specific destinations', async () => {
+test('reduced motion keeps the brand visible and preserves account-specific destinations', async () => {
   for (const role of ['student', 'business', 'employer', 'household']) {
     const app = fixture({ role, reduced: true }); await tick();
-    assert.equal(app.timers.size, 0); assert.equal(app.routes.length, 1);
+    assert.equal(app.timers.size, 1); assert.equal(app.routes.length, 0);
+    app.finish(); await tick(); assert.equal(app.routes.length, 1);
     if (role === 'student') assert.equal(app.routes[0], '/students/(tabs)/home');
     else { assert.equal(app.routes[0].pathname, '/employer/(tabs)/dashboard'); assert.equal(app.routes[0].params.type, role === 'household' ? 'household' : 'business'); }
     app.stop();
@@ -56,9 +71,17 @@ test('reduced motion skips the intro delay and preserves account-specific destin
 
 test('signed-out and corrupt sessions retain onboarding and welcome behavior', async () => {
   for (const [options, route] of [[{}, '/onboarding'], [{ onboarding: true }, '/auth/welcome'], [{ corrupt: true }, '/onboarding']]) {
-    const app = fixture({ ...options, reduced: true }); await tick();
+    const app = fixture({ ...options, reduced: true }); app.finish(); await tick();
     assert.equal(app.routes[0], route); app.stop();
   }
+});
+
+test('the visibility timer cannot start until both layout and the logo are ready', async () => {
+  const app = fixture({ role: 'student', painted: false }); await tick();
+  assert.equal(app.timers.size, 0); assert.equal(app.routes.length, 0);
+  app.layout(); assert.equal(app.timers.size, 0);
+  app.logoReady(); assert.equal(app.timers.size, 1);
+  app.finish(); await tick(); assert.equal(app.routes.length, 1); app.stop();
 });
 
 test('unmount cancels the intro timer and cannot route after a delayed storage read', async () => {

@@ -114,7 +114,7 @@ function RootLayoutNav() {
       <DaraSupportProvider>
       <Stack screenOptions={{ ...stackScreenOptions, contentStyle: { backgroundColor: colors.background } }}>
         {/* Splash & onboarding */}
-        <Stack.Screen name="index" />
+        <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
 
         {/* Auth flow */}
