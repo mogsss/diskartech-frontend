@@ -26,10 +26,11 @@ async function fixture({ initiallySaved = false, fail = false, missingProfile = 
     }, useCallback: callback => callback },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': {
-      ...Object.fromEntries(['View', 'Text', 'FlatList', 'ScrollView', 'TouchableOpacity', 'ActivityIndicator', 'RefreshControl'].map(name => [name, name])),
+      ...Object.fromEntries(['View', 'Text', 'Image', 'FlatList', 'ScrollView', 'TouchableOpacity', 'ActivityIndicator', 'RefreshControl'].map(name => [name, name])),
       BackHandler: { addEventListener: () => ({ remove() {} }) },
     },
     '@expo/vector-icons': { MaterialIcons: 'Icon' },
+    '../../../assets/images/diskartech-watermark.png': { uri: 'fixture-logo' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-router': { router: { push() {} }, useFocusEffect: effect => focusEffects.push(effect) },
     '@react-native-async-storage/async-storage': { getItem: async () => null },
