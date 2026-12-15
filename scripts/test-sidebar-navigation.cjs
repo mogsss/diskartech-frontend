@@ -36,8 +36,11 @@ function fixture(role = 'student', options = {}) {
   };
   class Value {
     constructor(value) { this.value = value; }
+    addListener(listener) { this.listener = listener; return 'listener'; }
+    removeListener() {}
+    setValue(value) { this.value = value; this.listener?.({ value }); }
     interpolate(input) { return input; }
-    stopAnimation() { if (this.animation && !this.animation.done) { this.animation.done = true; this.animation.callback?.({ finished: false }); } }
+    stopAnimation(callback) { if (this.animation && !this.animation.done) { this.animation.done = true; this.animation.callback?.({ finished: false }); } callback?.(this.value); }
   }
   const native = {
     Modal: 'Modal', View: 'View', Text: 'Text', TouchableOpacity: 'Button', Pressable: 'Backdrop', ScrollView: 'Scroll', Switch: 'Switch', Image: 'Image',
@@ -45,12 +48,14 @@ function fixture(role = 'student', options = {}) {
     StyleSheet: { absoluteFill: { position: 'absolute', inset: 0 }, create: value => value },
     AccessibilityInfo: { isReduceMotionEnabled: async () => !!options.reducedMotion, addEventListener: () => ({ remove() {} }) },
     Easing: { cubic() {}, in: value => value, out: value => value },
+    PanResponder: { create: handlers => ({ panHandlers: handlers }) },
     Animated: { Value, View: 'AnimatedView', timing: (value, config) => ({ start(callback) {
       const animation = { value, config, callback, done: false }; value.animation = animation;
       animations.push(animation);
       if (config.duration === 0) { animation.done = true; value.value = config.toValue; callback?.({ finished: true }); }
     } }) },
   };
+  native.Animated.spring = native.Animated.timing;
   const component = load('components/ui/modals/SideDrawerMenu.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
     '@expo/vector-icons': { MaterialIcons: 'Icon' },
@@ -71,9 +76,9 @@ function fixture(role = 'student', options = {}) {
   const f = {
     pushed, replaced, storage, notices,
     render() { cursor = 0; tree = component({ visible, onClose: () => { closed++; visible = false; }, user: { name: 'Fixture Student', role, isVerified: options.verified }, onLogout: options.onLogout }); effects.splice(0).forEach(effect => effect()); return f; },
-    node(type, label) { return nodes(tree).find(node => node.type === type && (!label || node.props.accessibilityLabel === label)); },
+    node(type, label) { return nodes(tree).find(node => node.type === type && (!label || node.props.accessibilityLabel === label || node.props.testID === label)); },
     press(label) { const node = f.node('Button', label); assert.ok(node, label); node.props.onPress(); return f.render(); },
-    finish() { animations.splice(0).forEach(animation => { if (!animation.done) { animation.done = true; animation.value.value = animation.config.toValue; animation.callback?.({ finished: true }); } }); return f.render(); },
+    finish() { animations.splice(0).forEach(animation => { if (!animation.done) { animation.done = true; animation.value.setValue(animation.config.toValue); animation.callback?.({ finished: true }); } }); return f.render(); },
     async settle() { await tick(); return f.render(); },
     setVisible(value) { visible = value; return f.render(); },
     get closed() { return closed; }, get toggled() { return toggled; }, get tree() { return tree; },
@@ -134,4 +139,20 @@ test('an interrupted close cannot hide a newly reopened drawer; reduced motion c
   assert.ok(f.node('Modal')); assert.equal(f.pushed.length, 0);
   const reduced = fixture('student', { reducedMotion: true }); await reduced.settle();
   reduced.press('My applications'); assert.equal(reduced.pushed.length, 1); assert.equal(reduced.closed, 1);
+});
+
+test('horizontal swipes dismiss by distance or velocity; short drags return and vertical scroll stays free', () => {
+  for (const gesture of [{ dx: -180, dy: 2, vx: -0.1 }, { dx: -25, dy: 2, vx: -0.8 }]) {
+    const f = fixture(); const panel = f.node('AnimatedView', 'sidebar-panel').props;
+    assert.equal(panel.onMoveShouldSetPanResponder(null, gesture), true);
+    panel.onPanResponderGrant(); panel.onPanResponderMove(null, gesture); panel.onPanResponderRelease(null, gesture);
+    f.finish(); assert.equal(f.closed, 1); assert.equal(f.pushed.length, 0);
+  }
+  const f = fixture(); const panel = f.node('AnimatedView', 'sidebar-panel').props;
+  assert.equal(panel.onMoveShouldSetPanResponder(null, { dx: 5, dy: -80 }), false);
+  panel.onPanResponderGrant();
+  panel.onPanResponderMove(null, { dx: -25 });
+  panel.onPanResponderRelease(null, { dx: -25, vx: -0.1 });
+  f.finish(); assert.equal(f.closed, 0); assert.ok(f.node('Modal'));
+  assert.equal(f.node('Button', 'Close navigation menu'), undefined);
 });

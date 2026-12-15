@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Image, Modal, Platform, Pressable,
+  AccessibilityInfo, Animated, Easing, Image, Modal, PanResponder, Platform, Pressable,
   ScrollView, StatusBar as RNStatusBar, StyleSheet, Switch, Text,
   TouchableOpacity, useWindowDimensions, View,
 } from 'react-native';
@@ -42,12 +42,28 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
   const [reduceMotion, setReduceMotion] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
+  const currentProgress = useRef(0);
+  const dragStart = useRef(1);
+  const swipeHandlers = useRef({ enabled: false, begin: () => {}, move: (_dx: number) => {}, release: (_dx: number, _vx: number) => {} });
+  const panResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => swipeHandlers.current.enabled && Math.abs(gesture.dx) > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+    onPanResponderGrant: () => swipeHandlers.current.begin(),
+    onPanResponderMove: (_, gesture) => swipeHandlers.current.move(gesture.dx),
+    onPanResponderRelease: (_, gesture) => swipeHandlers.current.release(gesture.dx, gesture.vx),
+    onPanResponderTerminate: () => swipeHandlers.current.release(0, 0),
+    onPanResponderTerminationRequest: () => false,
+  })).current;
   const drawerWidth = Math.min(width * 0.82, 320);
   const navigation = sidebarNavigation(user.role);
   const secondary = isDark ? '#ACB8C9' : '#596779';
   const verificationColor = user.isVerified ? (isDark ? '#65E99B' : '#167346') : user.rejectionReason ? (isDark ? '#FF9098' : '#B52533') : secondary;
   const verificationLabel = user.isVerified ? 'Verified' : user.rejectionReason ? 'Needs update' : 'Not verified';
   const safeTop = Math.max(insets.top, Platform.OS === 'android' ? RNStatusBar.currentHeight || 0 : 0) + 8;
+
+  useEffect(() => {
+    const listener = progress.addListener(({ value }) => { currentProgress.current = value; });
+    return () => progress.removeListener(listener);
+  }, [progress]);
 
   useEffect(() => {
     let mounted = true;
@@ -70,18 +86,39 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
     return () => progress.stopAnimation();
   }, [visible, progress, reduceMotion]);
 
-  const close = (after?: () => void) => {
+  const close = (after?: () => void, velocity?: number) => {
     if (closing.current) return;
     closing.current = true;
     setLogoutVisible(false);
     progress.stopAnimation();
-    Animated.timing(progress, { toValue: 0, duration: reduceMotion ? 0 : 180, easing: Easing.in(Easing.cubic), useNativeDriver: true })
+    const animation = velocity !== undefined && !reduceMotion
+      ? Animated.spring(progress, { toValue: 0, velocity, stiffness: 420, damping: 42, mass: 1, overshootClamping: true, useNativeDriver: true })
+      : Animated.timing(progress, { toValue: 0, duration: reduceMotion ? 0 : 180, easing: Easing.in(Easing.cubic), useNativeDriver: true });
+    animation
       .start(({ finished }) => {
         if (!finished) return;
         setModalVisible(false);
         onClose();
         after?.();
       });
+  };
+  swipeHandlers.current = {
+    enabled: !logoutVisible,
+    begin: () => {
+      progress.stopAnimation(value => { dragStart.current = value; currentProgress.current = value; });
+      closing.current = false;
+    },
+    move: dx => progress.setValue(Math.max(0, Math.min(1, dragStart.current + dx / drawerWidth))),
+    release: (dx, vx) => {
+      if (dx < 0 && (currentProgress.current < 0.6 || vx < -0.5)) {
+        close(undefined, vx * 1000 / drawerWidth);
+      } else {
+        const animation = reduceMotion
+          ? Animated.timing(progress, { toValue: 1, duration: 0, useNativeDriver: true })
+          : Animated.spring(progress, { toValue: 1, velocity: vx * 1000 / drawerWidth, stiffness: 420, damping: 42, mass: 1, overshootClamping: true, useNativeDriver: true });
+        animation.start();
+      }
+    },
   };
   const navigate = (route: string) => close(() => {
     if (normalizeSidebarRoute(route) !== normalizeSidebarRoute(pathname)) router.push(route as never);
@@ -116,7 +153,10 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
       <Pressable testID="sidebar-backdrop" onPress={() => close()} accessible={false} style={StyleSheet.absoluteFill}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(3, 7, 18, 0.55)', opacity: progress }]} />
       </Pressable>
-      <Animated.View testID="sidebar-panel" style={[styles.drawer, {
+      <Animated.View testID="sidebar-panel" {...panResponder.panHandlers}
+        accessibilityActions={[{ name: 'escape', label: 'Close navigation menu' }]}
+        onAccessibilityEscape={() => close()}
+        onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'escape') close(); }} style={[styles.drawer, {
         width: drawerWidth, paddingTop: safeTop, backgroundColor: colors.surface,
         opacity: progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.8, 1, 1] }),
         transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth, 0] }) }],
@@ -124,7 +164,7 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
         <View style={styles.brandRow}>
           <View style={styles.brand}>
             <Image source={require('../../../assets/images/diskartech-watermark.png')} accessible={false} resizeMode="contain" style={styles.logo} />
-            <Text style={[styles.brandName, { color: colors.text }]}>DiskarTech</Text>
+            <Text style={[styles.brandName, { color: Colors.primary }]}>DiskarTech</Text>
           </View>
         </View>
 
@@ -161,14 +201,6 @@ export default function SideDrawerMenu({ visible, onClose, user, onLogout }: Sid
           </TouchableOpacity>
         </View>
       </Animated.View>
-      <Animated.View style={[styles.handleTrack, { opacity: progress,
-        transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-44, drawerWidth - 22] }) }],
-      }]}>
-        <TouchableOpacity testID="sidebar-close-handle" onPress={() => close()} accessibilityRole="button" accessibilityLabel="Close navigation menu"
-          activeOpacity={0.75} style={styles.closeTarget}>
-          <MaterialIcons name="arrow-back" size={22} color={colors.text} accessible={false} />
-        </TouchableOpacity>
-      </Animated.View>
     </View>
     <NotificationModal visible={logoutVisible} title="Log out?" message="You can sign back in anytime."
       iconName="logout" iconColor={Colors.primary} iconBgColor="bg-red-50" primaryButtonText="Log out"
@@ -183,8 +215,6 @@ const styles = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   logo: { width: 26, height: 26, tintColor: Colors.primary },
   brandName: { fontSize: 18, lineHeight: 26, fontWeight: '700', letterSpacing: -0.4 },
-  handleTrack: { position: 'absolute', left: 0, top: '50%', marginTop: -30, width: 44, height: 60, zIndex: 30, elevation: 24 },
-  closeTarget: { width: 44, height: 60, alignItems: 'center', justifyContent: 'center' },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
   identityText: { flex: 1, minWidth: 0, gap: 4 },
   name: { fontSize: 14, lineHeight: 21, fontWeight: '600' },
