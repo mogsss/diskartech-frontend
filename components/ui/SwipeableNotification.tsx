@@ -40,7 +40,7 @@ export default function SwipeableNotification({ children, title, disabled, reset
 }
 
 const styles = StyleSheet.create({
-  container: { borderRadius: 16, overflow: 'hidden', marginBottom: 8 },
+  container: { borderRadius: 16, overflow: 'hidden', marginBottom: 8, backgroundColor: Colors.primary },
   delete: { width: 88, minHeight: 96, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8, backgroundColor: Colors.primary },
   label: { fontSize: 12, lineHeight: 18, fontWeight: '600', color: '#FFFFFF' },
 });
