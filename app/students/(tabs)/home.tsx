@@ -3,7 +3,6 @@ import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
-  Image,
   FlatList,
   ScrollView,
   TouchableOpacity,
@@ -29,6 +28,7 @@ import { useDarkMode } from '@/hooks/useDarkMode';
 import { useToast } from '@/hooks/useToast';
 import StudentHeaderActions from '@/components/student/StudentHeaderActions';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
+import DiskarTechWordmark from '@/components/ui/DiskarTechWordmark';
 
 type JobFeed = 'all' | 'nearby' | 'ai_match' | 'saved';
 const feedTabs: { id: JobFeed; label: string; icon: keyof typeof MaterialIcons.glyphMap }[] = [
@@ -505,13 +505,7 @@ export default function HomeScreen() {
       <SafeStatusBar />
       <View className="flex-row items-center gap-2 pt-2 pb-3 w-full max-w-2xl self-center" style={{ paddingHorizontal: tokens.space.page, borderBottomWidth: 1, borderBottomColor: theme.border }}>
         <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" style={{ width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><MaterialIcons name="menu" size={21} color={colors.text} accessible={false} /></TouchableOpacity>
-        <View className="flex-1" accessible accessibilityRole="text" accessibilityLabel="DiskarTech" style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ width: 26, height: 24, overflow: 'hidden', marginRight: 1 }} accessible={false}>
-            <Image source={require('../../../assets/images/diskartech-watermark.png')} resizeMode="contain" accessible={false}
-              style={{ position: 'absolute', width: 39, height: 39, left: -5.5, top: -8, tintColor: colors.primary }} />
-          </View>
-          <Text accessible={false} style={{ fontFamily: 'Poppins-Bold', fontSize: 20, letterSpacing: -0.4, color: colors.primary }}>iskarTech.</Text>
-        </View>
+        <DiskarTechWordmark />
         <StudentHeaderActions />
       </View>
       <View className="flex-1">

@@ -59,6 +59,7 @@ async function fixture({ initiallySaved = false, fail = false, missingProfile = 
     '@/components/student/HomeOpportunityCard': 'HomeJobCard', '@/components/student/HomeSearchInput': 'HomeSearchInput',
     '@/components/student/StudentTabBarSpacer': 'StudentTabBarSpacer',
     '@/components/student/StudentHeaderActions': 'StudentHeaderActions',
+    '@/components/ui/DiskarTechWordmark': 'DiskarTechWordmark',
     '@/components/ui/SafeStatusBar': 'SafeStatusBar', '@/components/ui/modals/SideDrawerMenu': 'SideDrawerMenu',
   };
   const tokenExports = {};
