@@ -57,7 +57,7 @@ export default function DaraSupportProvider({ children }: { children: React.Reac
         {children}
       </View>
       <DaraChathead visible={eligible && !visible} onOpen={openDara} />
-      {session && <SupportAiModal key={`${session.userId}:${session.revision}`} visible={eligible && visible} onClose={closeDara} />}
+      {session && <SupportAiModal key={`${session.userId}:${session.revision}`} sessionUserId={session.userId} visible={eligible && visible} onClose={closeDara} />}
     </DaraContext.Provider>
   );
 }

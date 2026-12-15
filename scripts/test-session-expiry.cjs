@@ -38,6 +38,17 @@ test('protected requests without a token are canceled before reaching the networ
   assert.deepEqual(app.redirects, []);
 });
 
+test('DARA refuses to send old conversation history under a different account token', async () => {
+  const app = harness('new-session'); let requests = 0;
+  app.api.defaults.adapter = async config => { requests++; return { status: 200, data: {}, config, headers: {}, statusText: 'OK' }; };
+  await assert.rejects(app.api.post('/support/ai-chat', { history: ['old account'] }, { headers: { Authorization: 'Bearer old-session' } }), error => axios.isCancel(error));
+  assert.equal(requests, 0);
+  await app.api.get('/support/context', { headers: { Authorization: 'Bearer new-session' } });
+  assert.equal(requests, 1);
+  assert.equal(app.cache.get('userToken'), 'new-session');
+  assert.equal(app.removals(), 0);
+});
+
 test('login and registration still reach the network without a session', async () => {
   const app = harness(null);
   const paths = ['/login', '/google-login', '/register/check-email', '/register/student', '/register/employer', '/register/household', '/password/forgot', '/password/verify-code', '/password/reset'];
