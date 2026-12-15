@@ -16,6 +16,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import api from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import Markdown from 'react-native-markdown-display';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface Message {
   id: string;
@@ -26,12 +27,15 @@ interface Message {
 
 interface SupportAiModalProps {
   visible: boolean;
+  sessionUserId: string;
+  applicationId?: number;
   onClose: () => void;
   onOpenFileReport?: () => void;
 }
 
 const QUICK_SUGGESTIONS = [
-  'Paano mag-apply sa student jobs?',
+  'Sino ang naka-login na account?',
+  'Verified na ba ang account ko?',
   'Paano magpa-verify ng account?',
   'Paano gumagana ang ratings & reviews?',
   'Ano ang gagawin kapag may suspicious hirer?',
@@ -40,6 +44,8 @@ const QUICK_SUGGESTIONS = [
 export default function SupportAiModal({
   visible,
   onClose,
+  sessionUserId,
+  applicationId,
 }: SupportAiModalProps) {
   const { colors, isDark } = useDarkMode();
   const insets = useSafeAreaInsets();
@@ -70,7 +76,7 @@ export default function SupportAiModal({
   const getInitialMessage = (): Message => ({
     id: 'welcome-1',
     role: 'model',
-    text: 'Kumusta! Ako si DARA, ang iyong 24/7 customer support assistant sa DiskarTech. Handa akong sumagot sa anumang tanong tungkol sa paghahanap ng trabaho, requirements, account verification, ratings & reviews, o safety policies ng DiskarTech.\n\nPaano kita matutulungan ngayon?',
+    text: 'Kumusta! Ako si DARA, ang AI support ng DiskarTech. Matutulungan kitang maintindihan ang app at ang mga application mo. Sasabihin ko kapag kulang ang impormasyon.\n\nPaano kita matutulungan?',
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   });
 
@@ -79,6 +85,40 @@ export default function SupportAiModal({
   const [isLoading, setIsLoading] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
+  const generation = useRef(0);
+  const pending = useRef<AbortController | null>(null);
+  const sessionToken = useRef<string | null>(null);
+  const [suggestions, setSuggestions] = useState(QUICK_SUGGESTIONS);
+  const [contextNotice, setContextNotice] = useState('');
+
+  useEffect(() => () => {
+    generation.current++;
+    pending.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = await AsyncStorage.getItem('userToken');
+        if (!token) throw new Error('Session unavailable');
+        if (sessionToken.current && sessionToken.current !== token) {
+          generation.current++; pending.current?.abort(); pending.current = null; setIsLoading(false);
+          setMessages([getInitialMessage()]);
+        }
+        sessionToken.current = token;
+        const res = await api.get('/support/context', { headers: { Authorization: `Bearer ${token}` } });
+        if (cancelled || token !== await AsyncStorage.getItem('userToken')) return;
+        if (String(res.data?.user_id) !== sessionUserId) throw new Error('Session changed');
+        setContextNotice('');
+        if (Array.isArray(res.data.suggestions) && res.data.suggestions.every((value: unknown) => typeof value === 'string')) setSuggestions(res.data.suggestions);
+      } catch {
+        if (!cancelled) setContextNotice('Unable to verify account context. Try reopening DARA.');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [visible, sessionUserId]);
 
   useEffect(() => {
     if (visible) {
@@ -128,7 +168,10 @@ export default function SupportAiModal({
 
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();
-    if (!text || isLoading) return;
+    if (!text || isLoading || pending.current) return;
+    const requestGeneration = generation.current;
+    const controller = new AbortController();
+    pending.current = controller;
 
     const userMessage: Message = {
       id: `user-${Date.now()}`,
@@ -144,7 +187,12 @@ export default function SupportAiModal({
 
     try {
       // Build conversation history for context
-      const historyPayload = newMessages.slice(-6).map((m) => ({
+      const token = await AsyncStorage.getItem('userToken');
+      if (!token || (sessionToken.current && token !== sessionToken.current)) {
+        throw new Error('Session changed. Reopen DARA.');
+      }
+      sessionToken.current = token;
+      const historyPayload = messages.filter((m) => m.id !== 'welcome-1').slice(-6).map((m) => ({
         role: m.role,
         text: m.text,
       }));
@@ -152,11 +200,19 @@ export default function SupportAiModal({
       const res = await api.post('/support/ai-chat', {
         message: text,
         history: historyPayload,
-      });
+        session_user_id: sessionUserId,
+        context_application_id: applicationId,
+      }, { signal: controller.signal, headers: { Authorization: `Bearer ${token}` } });
+      if (requestGeneration !== generation.current || controller.signal.aborted) return;
+      if (token !== await AsyncStorage.getItem('userToken') || String(res.data?.user_id) !== sessionUserId) {
+        setMessages([getInitialMessage()]);
+        setContextNotice('Account changed. Reopen DARA.');
+        return;
+      }
 
       const replyText =
         res.data?.reply ||
-        'Salamat sa mensahe! May maitutulong ba ako tungkol sa iyong DiskarTech account?';
+        'Hindi ko ma-verify ang sagot ngayon. Pakisubukang muli o tingnan ang Help Center.';
 
       const aiMessage: Message = {
         id: `ai-${Date.now()}`,
@@ -167,24 +223,35 @@ export default function SupportAiModal({
 
       setMessages((prev) => [...prev, aiMessage]);
     } catch (err: any) {
+      if (requestGeneration !== generation.current || controller.signal.aborted) return;
+      if (sessionToken.current !== await AsyncStorage.getItem('userToken')) {
+        setMessages([getInitialMessage()]); setContextNotice('Account changed. Reopen DARA.'); return;
+      }
       const errorMessage: Message = {
         id: `err-${Date.now()}`,
         role: 'model',
         text:
           err.response?.data?.reply ||
-          'Paumanhin, nagkaroon ng problema sa koneksyon. Pakisubukang muli mamaya.',
+          'Hindi ko ma-verify ang sagot ngayon. Pakisubukang muli o tingnan ang Help Center.',
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
-      setIsLoading(false);
-      setTimeout(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
-      }, 100);
+      if (requestGeneration === generation.current) {
+        pending.current = null;
+        setIsLoading(false);
+        setTimeout(() => {
+          scrollViewRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      }
     }
   };
 
   const handleResetChat = () => {
+    generation.current++;
+    pending.current?.abort(); pending.current = null;
+    setIsLoading(false);
+    setInputText('');
     setMessages([getInitialMessage()]);
   };
 
@@ -239,7 +306,7 @@ export default function SupportAiModal({
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#FFFFFF' }}>DARA</Text>
                 <Text style={{ fontSize: 11, color: '#FEE2E2' }}>
-                  24/7 Customer Support
+                  AI support
                 </Text>
               </View>
             </View>
@@ -247,6 +314,7 @@ export default function SupportAiModal({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <TouchableOpacity
                 onPress={handleResetChat}
+                accessibilityRole="button"
                 style={{ padding: 8, borderRadius: 20, backgroundColor: 'rgba(255, 255, 255, 0.1)', marginRight: 4 }}
                 accessibilityLabel="Restart Chat"
               >
@@ -274,6 +342,7 @@ export default function SupportAiModal({
             keyboardDismissMode="on-drag"
             contentContainerStyle={{ paddingBottom: 20 }}
           >
+            {!!contextNotice && <Text accessibilityRole="alert" style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 19, marginBottom: 12 }}>{contextNotice}</Text>}
             {/* Message List with Guaranteed Margins */}
             {messages.map((item) => {
               const isUser = item.role === 'user';
@@ -385,7 +454,7 @@ export default function SupportAiModal({
                 >
                   <ActivityIndicator size="small" color="#DC2626" />
                   <Text style={{ fontSize: 12, color: colors.textSecondary, fontWeight: '500' }}>
-                    DARA is typing...
+                    DARA is checking...
                   </Text>
                 </View>
               </View>
@@ -401,10 +470,11 @@ export default function SupportAiModal({
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ gap: 8 }}
               >
-                {QUICK_SUGGESTIONS.map((suggestion, idx) => (
+                {suggestions.map((suggestion, idx) => (
                   <TouchableOpacity
                     key={idx}
                     onPress={() => handleSend(suggestion)}
+                    accessibilityRole="button"
                     disabled={isLoading}
                     style={{
                       backgroundColor: colors.surface,
@@ -461,11 +531,14 @@ export default function SupportAiModal({
                   paddingVertical: 6,
                 }}
                 multiline={true}
+                maxLength={1000}
                 editable={!isLoading}
                 onSubmitEditing={() => handleSend()}
               />
               <TouchableOpacity
                 onPress={() => handleSend()}
+                accessibilityRole="button"
+                accessibilityLabel="Send message to DARA"
                 disabled={!inputText.trim() || isLoading}
                 style={{
                   width: 36,

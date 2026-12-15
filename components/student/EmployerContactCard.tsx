@@ -16,7 +16,7 @@ interface EmployerContactCardProps {
 
 export default function EmployerContactCard({ companyName, employerAvatar, isHousehold, fullAddress, onMessage, onOpenMap }: EmployerContactCardProps) {
   const { isDark, colors } = useDarkMode();
-  const accent = isDark ? colors.accent : '#B91C1C';
+  const accent = isDark ? '#FF6666' : colors.primary;
   return (
     <ApplicationSection title={isHousehold ? 'Household information' : 'Employer information'} icon={isHousehold ? 'home' : 'business'}>
       <View className="flex-row items-center gap-3 mb-4">
@@ -32,17 +32,16 @@ export default function EmployerContactCard({ companyName, employerAvatar, isHou
           accessibilityRole="button"
           accessibilityLabel={isHousehold ? 'Message household' : 'Message employer'}
           activeOpacity={0.7}
-          className="w-11 h-11 rounded-xl border items-center justify-center"
-          style={{ borderColor: colors.border }}
+          className="w-12 h-12 items-center justify-center"
         >
-          <MaterialIcons name="chat-bubble-outline" size={20} color={accent} accessible={false} />
+          <MaterialIcons name="chat-bubble-outline" size={20} color={colors.primary} accessible={false} />
         </TouchableOpacity>
       </View>
       <View className="border-t pt-3" style={{ borderTopColor: colors.border }}>
         <Text className="text-[11px] mb-1" style={{ color: colors.textSecondary }}>Workplace address</Text>
         <Text className="text-sm leading-5 mb-3" style={{ color: colors.text }}>{fullAddress}</Text>
         <TouchableOpacity onPress={onOpenMap} accessibilityRole="button" accessibilityLabel="View workplace directions" activeOpacity={0.7} className="flex-row items-center justify-center gap-2 rounded-xl border px-3 py-2.5" style={{ minHeight: 44, borderColor: colors.border }}>
-          <MaterialIcons name="directions" size={17} color={accent} />
+          <MaterialIcons name="directions" size={17} color={colors.primary} />
           <Text className="text-xs font-semibold" style={{ color: accent }}>View directions</Text>
         </TouchableOpacity>
       </View>

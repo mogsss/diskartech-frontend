@@ -2,7 +2,7 @@ import { Colors } from '@/constants/colors';
 import { resolveMediaUrl } from '@/utils/media';
 import { MaterialIcons } from '@expo/vector-icons';
 import React, { useState, useEffect } from 'react';
-import { Image, Text, View, ViewStyle } from 'react-native';
+import { Image, Text, View, ViewStyle, TextStyle } from 'react-native';
 
 interface AvatarProps {
   uri?: string | null;
@@ -11,9 +11,13 @@ interface AvatarProps {
   verified?: boolean;
   online?: boolean;
   style?: ViewStyle;
+  fallbackBackgroundColor?: string;
+  fallbackTextColor?: string;
+  borderRadius?: number;
+  initialsStyle?: TextStyle;
 }
 
-export default function Avatar({ uri, name, size = 48, verified = false, online = false, style }: AvatarProps) {
+export default function Avatar({ uri, name, size = 48, verified = false, online = false, style, fallbackBackgroundColor, fallbackTextColor, borderRadius: avatarRadius, initialsStyle }: AvatarProps) {
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
@@ -34,7 +38,7 @@ export default function Avatar({ uri, name, size = 48, verified = false, online 
     return cleanName.substring(0, 2).toUpperCase();
   };
 
-  const borderRadius = size / 2;
+  const borderRadius = avatarRadius ?? size / 2;
   const initialsText = getInitials();
 
   return (
@@ -52,13 +56,13 @@ export default function Avatar({ uri, name, size = 48, verified = false, online 
             width: size,
             height: size,
             borderRadius,
-            backgroundColor: Colors.primary + '20',
+            backgroundColor: fallbackBackgroundColor ?? Colors.primary + '20',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
           <Text
-            style={{ fontSize: size * 0.38, color: Colors.primary, fontWeight: 'bold' }}
+            style={[{ fontSize: size * 0.38, color: fallbackTextColor ?? Colors.primary, fontWeight: 'bold' }, initialsStyle]}
           >
             {initialsText}
           </Text>

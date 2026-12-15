@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useDarkMode } from '@/hooks/useDarkMode';
+import { studentProfileTheme } from '@/constants/studentProfileTokens';
 import { FormSection, ProfileField } from '@/components/ui/profile/ProfileFormFields';
 import type { ProfileInputNavigation } from '@/components/ui/profile/ProfileFormFields';
 
@@ -19,47 +20,39 @@ interface HirerProfileFormProps {
 
 export default function HirerProfileForm({ inputNavigation, role, values, saving, onChange, onChooseBusinessType, onChooseLocation }: HirerProfileFormProps) {
   const { colors, isDark } = useDarkMode();
-  const accentText = isDark ? colors.accent : colors.primary;
+  const theme = studentProfileTheme(colors, isDark);
+  const accentText = theme.primary;
   const isBusiness = role === 'employer';
-  const representativeName = [values.firstName, values.middleName, values.lastName].map(part => part.trim()).filter(Boolean).join(' ');
-  const displayName = (isBusiness ? values.companyName.trim() : representativeName) || (isBusiness ? 'Your business' : 'Your household');
 
   return (
-    <View className="gap-5">
-      <View className="flex-row items-center gap-4 pt-2 pb-1">
-        <View className="h-14 w-14 items-center justify-center">
-          <MaterialIcons name={isBusiness ? 'storefront' : 'home-work'} size={27} color={accentText} />
-        </View>
-        <View className="flex-1 min-w-0">
-          <Text className="text-xs font-medium leading-5" style={{ color: colors.textSecondary }}>{isBusiness ? 'Business profile' : 'Household profile'}</Text>
-          <Text className="text-lg font-bold leading-7 mt-0.5" style={{ color: colors.text }}>{displayName}</Text>
-        </View>
+    <View style={{ gap: 16 }}>
+      <View style={{ gap: 8, paddingHorizontal: 4, paddingBottom: 4 }}>
+        <Text accessibilityRole="header" style={{ fontSize: 23, lineHeight: 31, fontWeight: '700', letterSpacing: -0.4, color: colors.text }}>{isBusiness ? 'Your business details' : 'Your household details'}</Text>
+        <Text style={{ fontSize: 14, lineHeight: 22, color: theme.mutedForeground }}>Keep your contact and location information current.</Text>
+        <Text style={{ fontSize: 12, lineHeight: 18, color: theme.mutedForeground }}>Fields marked <Text style={{ color: accentText }}>*</Text> are required.</Text>
       </View>
-      <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>
-        Keep your details up to date so students can connect with you. <Text style={{ color: accentText }}>*</Text> Required fields.
-      </Text>
 
       {isBusiness && (
         <FormSection title="Business details" description="The name and type of your business." icon="business">
-          <ProfileField {...inputNavigation('companyName', 'firstName')} label="Business / company name" required placeholder="Enter your business name" value={values.companyName} onChangeText={value => onChange('companyName', value)} editable={!saving} autoCapitalize="words" maxLength={255} />
+          <ProfileField variant="compact" {...inputNavigation('companyName', 'firstName')} label="Business / company name" required placeholder="Enter your business name" value={values.companyName} onChangeText={value => onChange('companyName', value)} editable={!saving} autoCapitalize="words" maxLength={255} />
           <View className="gap-2">
             <Text className="text-xs font-semibold leading-5" style={{ color: colors.text }}>Business type</Text>
-            <TouchableOpacity onPress={onChooseBusinessType} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Select business type" accessibilityState={{ disabled: saving }} className="min-h-14 flex-row items-center gap-3 rounded-xl border px-4 py-3" style={{ backgroundColor: isDark ? colors.background : '#F8FAFC', borderColor: colors.border, opacity: saving ? 0.65 : 1 }}>
+            <TouchableOpacity onPress={onChooseBusinessType} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Select business type" accessibilityState={{ disabled: saving }} className="min-h-12 flex-row items-center gap-3 rounded-xl border px-4 py-3" style={{ backgroundColor: colors.surface, borderColor: colors.border, opacity: saving ? 0.65 : 1 }}>
               <Text className="flex-1 text-sm leading-6" style={{ color: values.businessType ? colors.text : colors.textSecondary }}>{values.businessType || 'Select business type'}</Text>
-              <MaterialIcons name="expand-more" size={22} color={accentText} />
+              <MaterialIcons name="expand-more" size={22} color={colors.primary} accessible={false} />
             </TouchableOpacity>
           </View>
         </FormSection>
       )}
 
       <FormSection title={isBusiness ? 'Contact person' : 'Household representative'} description="The person students will coordinate with." icon="person-outline">
-        <ProfileField {...inputNavigation('firstName', 'middleName')} label="First name" required placeholder="Enter your first name" value={values.firstName} onChangeText={value => onChange('firstName', value)} editable={!saving} autoCapitalize="words" autoComplete="given-name" maxLength={255} />
-        <ProfileField {...inputNavigation('middleName', 'lastName')} label="Middle name (optional)" placeholder="Enter your middle name" value={values.middleName} onChangeText={value => onChange('middleName', value)} editable={!saving} autoCapitalize="words" autoComplete="additional-name" maxLength={255} />
-        <ProfileField {...inputNavigation('lastName', 'phone')} label="Last name" required placeholder="Enter your last name" value={values.lastName} onChangeText={value => onChange('lastName', value)} editable={!saving} autoCapitalize="words" autoComplete="family-name" maxLength={255} />
+        <ProfileField variant="compact" {...inputNavigation('firstName', 'middleName')} label="First name" required placeholder="Enter your first name" value={values.firstName} onChangeText={value => onChange('firstName', value)} editable={!saving} autoCapitalize="words" autoComplete="given-name" maxLength={255} />
+        <ProfileField variant="compact" {...inputNavigation('middleName', 'lastName')} label="Middle name (optional)" placeholder="Enter your middle name" value={values.middleName} onChangeText={value => onChange('middleName', value)} editable={!saving} autoCapitalize="words" autoComplete="additional-name" maxLength={255} />
+        <ProfileField variant="compact" {...inputNavigation('lastName', 'phone')} label="Last name" required placeholder="Enter your last name" value={values.lastName} onChangeText={value => onChange('lastName', value)} editable={!saving} autoCapitalize="words" autoComplete="family-name" maxLength={255} />
       </FormSection>
 
       <FormSection title="Contact details" description="Your contact number and registered email." icon="contact-phone">
-        <ProfileField {...inputNavigation('phone', 'detailedAddress')} label="Contact number" placeholder="09XX XXX XXXX" value={values.phone} onChangeText={value => onChange('phone', value)} editable={!saving} keyboardType="phone-pad" autoComplete="tel" />
+        <ProfileField variant="compact" {...inputNavigation('phone', 'detailedAddress')} label="Contact number" placeholder="09XX XXX XXXX" value={values.phone} onChangeText={value => onChange('phone', value)} editable={!saving} keyboardType="phone-pad" autoComplete="tel" />
         <View className="gap-2">
           <View className="flex-row items-center justify-between gap-2">
             <Text className="text-xs font-semibold leading-5" style={{ color: colors.text }}>Email address</Text>
@@ -68,7 +61,7 @@ export default function HirerProfileForm({ inputNavigation, role, values, saving
               <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>Read only</Text>
             </View>
           </View>
-          <View className="min-h-14 flex-row items-center gap-3 rounded-xl border px-4 py-3" style={{ backgroundColor: isDark ? colors.background : '#F1F5F9', borderColor: colors.border }}>
+          <View className="min-h-12 flex-row items-center gap-3 rounded-xl border px-4 py-3" style={{ backgroundColor: theme.muted, borderColor: colors.border }}>
             <MaterialIcons name="mail-outline" size={18} color={accentText} />
             <Text selectable className="flex-1 text-sm leading-6" style={{ color: colors.textSecondary }}>{values.email || 'No email registered'}</Text>
           </View>
@@ -78,9 +71,9 @@ export default function HirerProfileForm({ inputNavigation, role, values, saving
       <FormSection title={isBusiness ? 'Business location' : 'Home address'} description="Pin your location so nearby students can find you." icon="location-on">
         <View className="gap-2">
           <Text className="text-xs font-semibold leading-5" style={{ color: colors.text }}>Pinned location</Text>
-          <TouchableOpacity onPress={onChooseLocation} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={values.location ? 'Change pinned location' : 'Choose location on map'} accessibilityState={{ disabled: saving }} className="rounded-2xl border p-4" style={{ backgroundColor: isDark ? colors.background : '#F8FAFC', borderColor: colors.border, opacity: saving ? 0.65 : 1 }}>
+          <TouchableOpacity onPress={onChooseLocation} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={values.location ? 'Change pinned location' : 'Choose location on map'} accessibilityState={{ disabled: saving }} className="rounded-2xl border p-4" style={{ backgroundColor: colors.surface, borderColor: colors.border, opacity: saving ? 0.65 : 1 }}>
             <View className="flex-row items-start gap-3">
-              <View className="h-9 w-9 items-center justify-center"><MaterialIcons name="map" size={20} color={accentText} /></View>
+              <View className="w-6 items-center justify-center"><MaterialIcons name="location-on" size={22} color={colors.primary} accessible={false} /></View>
               <View className="flex-1 min-w-0">
                 <Text className="text-sm font-medium leading-6" style={{ color: colors.text }}>{values.location || 'Choose a location'}</Text>
                 {!values.location && <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>Pinamalayan, Oriental Mindoro</Text>}
@@ -92,7 +85,7 @@ export default function HirerProfileForm({ inputNavigation, role, values, saving
             </View>
           </TouchableOpacity>
         </View>
-        <ProfileField {...inputNavigation('detailedAddress')} label="Street address / landmark" placeholder="House number, street or nearby landmark" value={values.detailedAddress} onChangeText={value => onChange('detailedAddress', value)} editable={!saving} autoCapitalize="sentences" multiline numberOfLines={3} maxLength={500} />
+        <ProfileField variant="compact" {...inputNavigation('detailedAddress')} label="Street address / landmark" placeholder="House number, street or nearby landmark" value={values.detailedAddress} onChangeText={value => onChange('detailedAddress', value)} editable={!saving} autoCapitalize="sentences" multiline numberOfLines={3} maxLength={500} />
       </FormSection>
     </View>
   );

@@ -51,6 +51,10 @@ async function fixture({ role = 'student', isDark = false, platform = 'android' 
     '@/components/ui/modals/NotificationModal': 'Notification', '@/components/ui/modals/LocationPickerModal': 'Location',
     '@/components/student/modals/CourseModal': 'Course', '@/components/student/modals/YearLevelModal': 'Year', '@/components/employer/modals/BusinessTypeModal': 'Business',
   })) dependencies[name] = stub;
+  dependencies['@/constants/studentProfileTokens'] = load('constants/studentProfileTokens.ts', {
+    './studentHomeTokens': load('constants/studentHomeTokens.ts', {}),
+    './colors': load('constants/colors.ts', {}),
+  });
   dependencies['@/hooks/useRegistrationKeyboard'] = load('hooks/useRegistrationKeyboard.ts', dependencies, true);
   // Preview uses extracted profile forms; development also supports its inline form.
   if (fs.existsSync(path.join(__dirname, '../components/student/StudentProfileForm.tsx'))) {

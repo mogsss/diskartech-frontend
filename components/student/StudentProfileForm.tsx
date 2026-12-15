@@ -2,8 +2,9 @@ import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { FormSection, ProfileField } from '@/components/ui/profile/ProfileFormFields';
+import { ProfileField } from '@/components/ui/profile/ProfileFormFields';
 import type { ProfileInputNavigation } from '@/components/ui/profile/ProfileFormFields';
+import { studentProfileTheme, studentProfileTokens as tokens } from '@/constants/studentProfileTokens';
 
 type EditableField = 'firstName' | 'middleName' | 'lastName' | 'school' | 'phone' | 'detailedAddress';
 
@@ -17,85 +18,94 @@ interface StudentProfileFormProps {
   onChooseLocation: () => void;
 }
 
+function StudentFormSection({ step, title, description, children }: {
+  step: string; title: string; description: string; children: React.ReactNode;
+}) {
+  const { colors, isDark } = useDarkMode();
+  const theme = studentProfileTheme(colors, isDark);
+  return <View style={{ gap: 16, padding: 16, borderRadius: 20, borderCurve: 'continuous', borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card }}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+      <Text style={{ fontSize: 12, lineHeight: 24, fontWeight: '700', color: theme.navigationAccent, minWidth: 20 }}>{step}</Text>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text accessibilityRole="header" style={[tokens.type.section, { fontSize: 16, lineHeight: 24, color: theme.foreground }]}>{title}</Text>
+        <Text style={[tokens.type.label, { fontSize: 12, lineHeight: 18, color: theme.mutedForeground }]}>{description}</Text>
+      </View>
+    </View>
+    <View style={{ gap: 16 }}>{children}</View>
+  </View>;
+}
+
 export default function StudentProfileForm({ inputNavigation, values, saving, onChange, onChooseCourse, onChooseYearLevel, onChooseLocation }: StudentProfileFormProps) {
   const { colors, isDark } = useDarkMode();
-  const accentText = isDark ? colors.accent : colors.primary;
-  const fieldBackground = isDark ? colors.background : '#F8FAFC';
-  const fullName = [values.firstName, values.middleName, values.lastName].map(part => part.trim()).filter(Boolean).join(' ');
+  const theme = studentProfileTheme(colors, isDark);
+  const labelStyle = { fontSize: 13, lineHeight: 20, fontWeight: '500' as const, color: theme.foreground };
+  const fieldStyle = { minHeight: 50, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: theme.card, opacity: saving ? 0.65 : 1 };
 
   return (
-    <View className="gap-5">
-      <View className="flex-row items-center gap-4 pt-2 pb-1">
-        <View className="h-14 w-14 items-center justify-center">
-          <MaterialIcons name="school" size={27} color={accentText} />
-        </View>
-        <View className="flex-1 min-w-0">
-          <Text className="text-xs font-medium leading-5" style={{ color: colors.textSecondary }}>Student profile</Text>
-          <Text className="text-lg font-bold leading-7 mt-0.5" style={{ color: colors.text }}>{fullName || 'Your student profile'}</Text>
-        </View>
+    <View style={{ gap: 16 }}>
+      <View style={{ gap: 8, paddingTop: 4, paddingBottom: 4, paddingHorizontal: 4 }}>
+        <Text accessibilityRole="header" style={{ fontSize: 24, lineHeight: 32, fontWeight: '700', letterSpacing: -0.5, color: theme.foreground }}>Your details, up to date.</Text>
+        <Text style={[tokens.type.body, { fontSize: 14, lineHeight: 22, color: theme.mutedForeground }]}>Let hirers know who you are and where you study.</Text>
+        <Text style={[tokens.type.label, { fontSize: 12, lineHeight: 18, color: theme.mutedForeground }]}><Text style={{ color: theme.primary }}>*</Text> Required fields. Everything else is optional.</Text>
       </View>
-      <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>
-        Keep your personal, school and contact details up to date. <Text style={{ color: accentText }}>*</Text> Required fields.
-      </Text>
 
-      <FormSection headerOutside title="Personal information" description="The name employers and household hirers see." icon="person-outline">
-        <ProfileField {...inputNavigation('firstName', 'middleName')} label="First name" required placeholder="Enter your first name" value={values.firstName} onChangeText={value => onChange('firstName', value)} editable={!saving} autoCapitalize="words" autoComplete="given-name" maxLength={255} />
-        <ProfileField {...inputNavigation('middleName', 'lastName')} label="Middle name (optional)" placeholder="Enter your middle name" value={values.middleName} onChangeText={value => onChange('middleName', value)} editable={!saving} autoCapitalize="words" autoComplete="additional-name" maxLength={255} />
-        <ProfileField {...inputNavigation('lastName', 'school')} label="Last name" required placeholder="Enter your last name" value={values.lastName} onChangeText={value => onChange('lastName', value)} editable={!saving} autoCapitalize="words" autoComplete="family-name" maxLength={255} />
-      </FormSection>
+      <StudentFormSection step="01" title="Personal details" description="The name that appears on your profile.">
+        <ProfileField variant="student" {...inputNavigation('firstName', 'middleName')} label="First name" required placeholder="Enter your first name" value={values.firstName} onChangeText={value => onChange('firstName', value)} editable={!saving} autoCapitalize="words" autoComplete="given-name" maxLength={255} />
+        <ProfileField variant="student" {...inputNavigation('middleName', 'lastName')} label="Middle name (optional)" placeholder="Enter your middle name" value={values.middleName} onChangeText={value => onChange('middleName', value)} editable={!saving} autoCapitalize="words" autoComplete="additional-name" maxLength={255} />
+        <ProfileField variant="student" {...inputNavigation('lastName', 'school')} label="Last name" required placeholder="Enter your last name" value={values.lastName} onChangeText={value => onChange('lastName', value)} editable={!saving} autoCapitalize="words" autoComplete="family-name" maxLength={255} />
+      </StudentFormSection>
 
-      <FormSection headerOutside title="Academic information" description="Your current school, course and year level." icon="school">
-        <ProfileField {...inputNavigation('school', onChooseCourse)} label="College / university" placeholder="Enter your school name" value={values.school} onChangeText={value => onChange('school', value)} editable={!saving} autoCapitalize="words" maxLength={255} />
+      <StudentFormSection step="02" title="Education" description="Your school, course and year level.">
+        <ProfileField variant="student" {...inputNavigation('school', onChooseCourse)} label="College / university" placeholder="Enter your school name" value={values.school} onChangeText={value => onChange('school', value)} editable={!saving} autoCapitalize="words" maxLength={255} />
         {[
           { label: 'Course / program', value: values.course, placeholder: 'Select course', onPress: onChooseCourse },
           { label: 'Year level', value: values.yearLevel, placeholder: 'Select year level', onPress: onChooseYearLevel },
-        ].map(field => (
-          <View key={field.label} className="gap-2">
-            <Text className="text-xs font-semibold leading-5" style={{ color: colors.text }}>{field.label}</Text>
-            <TouchableOpacity onPress={field.onPress} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={field.placeholder} accessibilityState={{ disabled: saving }} className="min-h-14 flex-row items-center gap-3 rounded-xl border px-4 py-3" style={{ backgroundColor: fieldBackground, borderColor: colors.border, opacity: saving ? 0.65 : 1 }}>
-              <Text className="flex-1 text-sm leading-6" style={{ color: field.value ? colors.text : colors.textSecondary }}>{field.value || field.placeholder}</Text>
-              <MaterialIcons name="expand-more" size={22} color={accentText} />
-            </TouchableOpacity>
-          </View>
-        ))}
-      </FormSection>
+        ].map(field => <View key={field.label} style={{ gap: 8 }}>
+          <Text style={labelStyle}>{field.label}</Text>
+          <TouchableOpacity onPress={field.onPress} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={field.placeholder}
+            accessibilityHint={field.value ? `Current selection: ${field.value}` : undefined} accessibilityState={{ disabled: saving }}
+            style={[fieldStyle, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+            <Text style={{ flex: 1, fontSize: 14, lineHeight: 22, color: field.value ? theme.foreground : theme.mutedForeground }}>{field.value || field.placeholder}</Text>
+            <MaterialIcons name="expand-more" size={22} color={theme.navigationAccent} accessible={false} />
+          </TouchableOpacity>
+        </View>)}
+      </StudentFormSection>
 
-      <FormSection headerOutside title="Contact details" description="Your contact number and registered email." icon="contact-phone">
-        <ProfileField {...inputNavigation('phone', 'detailedAddress')} label="Contact number" placeholder="09XX XXX XXXX" value={values.phone} onChangeText={value => onChange('phone', value)} editable={!saving} keyboardType="phone-pad" autoComplete="tel" />
-        <View className="gap-2">
-          <View className="flex-row items-center justify-between gap-2">
-            <Text className="text-xs font-semibold leading-5" style={{ color: colors.text }}>Email address</Text>
-            <View className="flex-row items-center gap-1">
-              <MaterialIcons name="lock-outline" size={12} color={colors.textSecondary} />
-              <Text className="text-xs leading-5" style={{ color: colors.textSecondary }}>Read only</Text>
+      <StudentFormSection step="03" title="Contact" description="How hirers can get in touch with you.">
+        <ProfileField variant="student" {...inputNavigation('phone', 'detailedAddress')} label="Contact number" placeholder="09XX XXX XXXX" value={values.phone} onChangeText={value => onChange('phone', value)} editable={!saving} keyboardType="phone-pad" autoComplete="tel" />
+        <View style={{ gap: 8 }}>
+          <Text style={labelStyle}>Email address</Text>
+          <View style={{ padding: 12, borderRadius: 12, backgroundColor: theme.muted, gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <MaterialIcons name="lock-outline" size={18} color={theme.mutedForeground} accessible={false} />
+              <Text style={[tokens.type.label, { color: theme.mutedForeground }]}>Read only</Text>
             </View>
-          </View>
-          <View className="min-h-14 flex-row items-center gap-3 rounded-xl border px-4 py-3" style={{ backgroundColor: isDark ? colors.background : '#F1F5F9', borderColor: colors.border }}>
-            <MaterialIcons name="mail-outline" size={18} color={accentText} />
-            <Text selectable className="flex-1 text-sm leading-6" style={{ color: colors.textSecondary }}>{values.email || 'No email registered'}</Text>
+            <Text selectable style={[tokens.type.body, { fontSize: 14, lineHeight: 22, color: theme.foreground }]}>{values.email || 'No email registered'}</Text>
           </View>
         </View>
-      </FormSection>
+      </StudentFormSection>
 
-      <FormSection headerOutside title="Address & location" description="Choose your location to find nearby opportunities." icon="location-on">
-        <View className="gap-2">
-          <Text className="text-xs font-semibold leading-5" style={{ color: colors.text }}>Pinned location</Text>
-          <TouchableOpacity onPress={onChooseLocation} disabled={saving} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={values.location ? 'Change pinned location' : 'Choose location on map'} accessibilityState={{ disabled: saving }} className="rounded-2xl border p-4" style={{ backgroundColor: fieldBackground, borderColor: colors.border, opacity: saving ? 0.65 : 1 }}>
-            <View className="flex-row items-start gap-3">
-              <View className="h-9 w-9 items-center justify-center"><MaterialIcons name="map" size={20} color={accentText} /></View>
-              <View className="flex-1 min-w-0">
-                <Text className="text-sm font-medium leading-6" style={{ color: colors.text }}>{values.location || 'Choose a location'}</Text>
-                {!values.location && <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>Pinamalayan, Oriental Mindoro</Text>}
+      <StudentFormSection step="04" title="Location" description="Find work closer to home or school.">
+        <View style={{ gap: 8 }}>
+          <Text style={labelStyle}>Pinned location</Text>
+          <TouchableOpacity onPress={onChooseLocation} disabled={saving} activeOpacity={0.75} accessibilityRole="button"
+            accessibilityLabel={values.location ? 'Change pinned location' : 'Choose location on map'} accessibilityState={{ disabled: saving }}
+            style={[fieldStyle, { gap: 16 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+              <MaterialIcons name="location-on" size={24} color={theme.navigationAccent} accessible={false} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ fontSize: 14, lineHeight: 22, color: theme.foreground }}>{values.location || 'Choose your location'}</Text>
+                {!values.location && <Text style={[tokens.type.label, { color: theme.mutedForeground }]}>Pinamalayan, Oriental Mindoro</Text>}
               </View>
             </View>
-            <View className="flex-row items-center justify-end gap-1 mt-3">
-              <Text className="text-xs font-semibold leading-5" style={{ color: accentText }}>{values.location ? 'Change map pin' : 'Open map'}</Text>
-              <MaterialIcons name="arrow-forward" size={15} color={accentText} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={[tokens.type.action, { color: theme.primary }]}>{values.location ? 'Change map pin' : 'Open map'}</Text>
+              <MaterialIcons name="arrow-forward" size={18} color={theme.navigationAccent} accessible={false} />
             </View>
           </TouchableOpacity>
         </View>
-        <ProfileField {...inputNavigation('detailedAddress')} label="Street address / landmark" placeholder="House number, street or nearby landmark" value={values.detailedAddress} onChangeText={value => onChange('detailedAddress', value)} editable={!saving} autoCapitalize="sentences" multiline numberOfLines={3} maxLength={500} />
-      </FormSection>
+        <ProfileField variant="student" {...inputNavigation('detailedAddress')} label="Street address / landmark" placeholder="House number, street or nearby landmark" value={values.detailedAddress} onChangeText={value => onChange('detailedAddress', value)} editable={!saving} autoCapitalize="sentences" multiline numberOfLines={3} maxLength={500} />
+      </StudentFormSection>
     </View>
   );
 }

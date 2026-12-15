@@ -117,6 +117,7 @@ function screenFixture(role) {
       const index = cursor++; slots[index] ??= { value: initial };
       return [slots[index].value, value => { slots[index].value = typeof value === 'function' ? value(slots[index].value) : value; }];
     },
+    useCallback(callback) { return callback; },
     useRef(initial) { const index = cursor++; return slots[index] ??= { current: initial }; },
     useEffect(callback, deps) {
       const index = cursor++;
@@ -129,7 +130,8 @@ function screenFixture(role) {
   const jsx = (type, props) => ({ type, props });
   const dependencies = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': { View: 'View', Text: 'Text', FlatList: 'FlatList', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', Keyboard: { dismiss() {} }, BackHandler: { addEventListener: () => ({ remove() {} }) } },
+    'react-native': { View: 'View', Text: 'Text', FlatList: 'FlatList', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value }, Keyboard: { dismiss() {} }, BackHandler: { addEventListener: () => ({ remove() {} }) } },
+    'react-native-gesture-handler': { GestureHandlerRootView: 'View' },
     '@expo/vector-icons': { MaterialIcons: 'Icon' },
     '@/hooks/useDarkMode': { useDarkMode: () => ({ isDark: false, colors: { background: '#fff', surface: '#fff', border: '#ccc', accent: '#c00', primary: '#c00', text: '#111', textSecondary: '#666' } }) },
     '@/hooks/useToast': { useToast: () => ({ showToast: toast => toasts.push(toast) }) },
@@ -145,6 +147,9 @@ function screenFixture(role) {
     },
   };
   for (const component of ['Avatar', 'SearchBar', 'SafeStatusBar', 'DrawerMenuButton']) dependencies[`@/components/ui/${component}`] = component;
+  dependencies['@/components/chat/ConversationSearchInput'] = 'SearchBar';
+  dependencies['@/components/chat/SwipeableConversation'] = 'SwipeRow';
+  dependencies['@/constants/messagesTokens'] = load('constants/messagesTokens.ts', { './colors': load('constants/colors.ts', {}) });
   dependencies['@/components/student/StudentTabBarSpacer'] = 'Spacer';
   dependencies['@/components/student/StudentHeaderActions'] = 'StudentHeaderActions';
   dependencies['@/components/common/AccountHeaderActions'] = 'AccountHeaderActions';
@@ -166,7 +171,8 @@ function screenFixture(role) {
     render() { cursor = 0; tree = Screen(); effects.splice(0).forEach(effect => effect()); return app; },
     async settle() { for (let i = 0; i < 12; i++) { app.render(); await new Promise(setImmediate); } return app; },
     list() { app.render(); return find(tree, node => node.type === 'FlatList').props; },
-    row(id) { const list = app.list(); const item = list.data.find(value => value.id === id); assert.ok(item, `Missing conversation ${id}`); return list.renderItem({ item }).props; },
+    row(id) { const list = app.list(); const item = list.data.find(value => value.id === id); assert.ok(item, `Missing conversation ${id}`); return find(list.renderItem({ item }), node => node.type === 'Button').props; },
+    swipeDelete(id) { const list = app.list(); const item = list.data.find(value => value.id === id); list.renderItem({ item }).props.onDelete(); },
     selection() { app.render(); return find(tree, node => node.type === 'SelectionActions').props.selection; },
     control(label) { return find(Controls({ selection: app.selection() }), node => node.props?.accessibilityLabel === label).props; },
     dialog() { return find(Controls({ selection: app.selection() }), node => node.type === 'NotificationModal').props; },
@@ -235,3 +241,49 @@ test('Unread filtering and search changes exit selection so hidden conversations
   app.search('Alice'); assert.equal(app.selection().mode, false);
   app.stop();
 });
+
+
+for (const role of ['student', 'employer', 'household']) {
+test(`${role}: swipe Delete confirms only its row; cancellation keeps the inbox and normal mode`, async () => {
+  const app = await screenFixture(role).settle();
+  app.swipeDelete('a');
+  assert.equal(app.dialog().visible, true);
+  assert.equal(app.selection().confirmationCount, 1);
+  assert.equal(app.selection().mode, false);
+  assert.equal(app.core.writes.length, 0);
+  app.dialog().onSecondaryPress();
+  assert.equal(app.dialog().visible, false);
+  assert.equal(app.selection().mode, false);
+  assert.equal(app.list().data.length, 2);
+  app.swipeDelete('a');
+  app.dialog().onPrimaryPress(); await app.settle();
+  assert.equal(app.list().data.length, 1);
+  assert.equal(app.list().data[0].id, 'b');
+  assert.equal(timestamp(app.core.records.get('b').cleared_at_for_1), 0);
+  assert.equal(app.core.records.get('a').messages.length, 1);
+  app.stop();
+});
+
+test(`${role}: an incoming message after swipe confirmation survives, and failed swipe deletion enters retry selection`, async () => {
+  const app = await screenFixture(role).settle();
+  app.swipeDelete('a');
+  app.core.records.set('a', { ...app.core.records.get('a'), last_message_at: 400, last_message: 'New message after swipe' });
+  app.core.emit();
+  app.dialog().onPrimaryPress(); await app.settle();
+  assert.equal(app.row('a').accessibilityRole, 'button');
+  assert.equal(timestamp(app.core.records.get('a').cleared_at_for_1), 100);
+  app.core.failures.add('b');
+  app.swipeDelete('b');
+  app.dialog().onPrimaryPress(); await app.settle();
+  assert.equal(app.selection().mode, true);
+  assert.equal(app.row('b').accessibilityState.checked, true);
+  assert.equal(app.row('a').accessibilityState.checked, false);
+  app.core.failures.delete('b');
+  app.control('Delete 1 selected conversations').onPress();
+  app.dialog().onPrimaryPress(); await app.settle();
+  assert.equal(app.list().data.length, 1);
+  assert.equal(app.list().data[0].id, 'a');
+  app.stop();
+});
+
+}

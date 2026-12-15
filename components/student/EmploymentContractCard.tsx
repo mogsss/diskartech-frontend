@@ -35,11 +35,12 @@ export default function EmploymentContractCard({
   const { isDark, colors } = useDarkMode();
   const isTerminated = status === 'terminated';
   const isAccepted = status === 'accepted';
+  const statusColor = isTerminated ? (isDark ? '#FF6666' : '#D3222C') : isAccepted ? (isDark ? '#22C55E' : '#15803D') : (isDark ? '#60A5FA' : '#1D4ED8');
 
   return (
     <ApplicationSection title="Employment contract" icon="handshake" badge={
-      <View className="px-2 py-1 rounded-lg" style={{ backgroundColor: isDark ? colors.background : '#F1F5F9' }}>
-        <Text className="text-[10px] font-semibold" style={{ color: colors.textSecondary }}>{isTerminated ? 'Terminated' : isAccepted ? 'Active' : 'Concluded'}</Text>
+      <View className="px-2 py-1 rounded-lg" style={{ backgroundColor: statusColor + '18' }}>
+        <Text className="text-[10px] font-semibold" style={{ color: statusColor }}>{isTerminated ? 'Terminated' : isAccepted ? 'Active' : 'Concluded'}</Text>
       </View>
     }>
       {/* Contract Dates & Rate */}
@@ -73,7 +74,7 @@ export default function EmploymentContractCard({
           style={{ backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F8FAFC', borderColor: colors.border }}
         >
           <Text className="text-[10px] font-semibold uppercase" style={{ color: colors.textSecondary }}>Agreed Rate</Text>
-          <Text className="text-xs font-bold mt-0.5" style={{ color: isDark ? '#34D399' : '#047857' }}>₱{agreedRate || '0'} {getSalaryUnit(salaryType)}</Text>
+          <Text className="text-xs font-bold mt-0.5" style={{ color: isDark ? '#22C55E' : '#047857' }}>₱{agreedRate || '0'} {getSalaryUnit(salaryType)}</Text>
         </View>
       </View>
 

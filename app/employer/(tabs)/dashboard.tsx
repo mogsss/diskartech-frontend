@@ -1,23 +1,24 @@
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import Avatar from '@/components/ui/Avatar';
 import EmployerTabBarSpacer from '@/components/employer/EmployerTabBarSpacer';
-import { LinearGradient } from 'expo-linear-gradient';
 import { getSalaryUnit } from '@/utils/jobRate';
 import JobDetailsModal from '@/components/employer/modals/JobDetailsModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, BackHandler, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import NotificationModal from '@/components/ui/modals/NotificationModal';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
 import DrawerMenuButton from '@/components/ui/DrawerMenuButton';
+import DiskarTechWordmark from '@/components/ui/DiskarTechWordmark';
 import api, { STORAGE_URL } from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import AccountHeaderActions from '@/components/common/AccountHeaderActions';
 import { getLoggedInUserId } from '@/utils/chat';
 import { subscribeToAppNotifications } from '@/utils/notifications';
+import { employerDashboardTheme, employerDashboardTokens as tokens } from '@/constants/employerDashboardTokens';
 
 type IconName = keyof typeof MaterialIcons.glyphMap;
 
@@ -53,10 +54,11 @@ export default function SharedDashboardScreen() {
   const role = isHousehold ? 'household' : 'business';
   const verificationRoute = `/employer/verification-status?type=${role}` as const;
   const jobsRoute = `/employer/(tabs)/jobs?type=${role}` as const;
-  const accent = isDark ? colors.accent : colors.primary;
-  const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
-  const subtle = isDark ? '#263449' : '#F1F5F9';
-  const success = isDark ? '#6EE7B7' : '#15803D';
+  const theme = employerDashboardTheme(colors, isDark);
+  const accent = theme.actionText;
+  const accentSurface = theme.accentSurface;
+  const subtle = theme.muted;
+  const success = theme.success;
 
   const [notificationConfig, setNotificationConfig] = useState<{
     visible: boolean; title: string; message: string;
@@ -215,20 +217,20 @@ export default function SharedDashboardScreen() {
       onSecondaryPress: closeNotification,
     });
   };
-  const hour = new Date().getHours();
+  const now = new Date();
+  const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Manila' }).format(now));
+  const dashboardDate = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
   const greeting = isHousehold
     ? hour >= 5 && hour < 12 ? 'Magandang umaga' : hour >= 12 && hour < 18 ? 'Magandang hapon' : 'Magandang gabi'
     : hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening';
-  const stats: { label: string; value: number; icon: IconName }[] = [
-    { label: isHousehold ? 'Posted openings' : 'Posted jobs', value: postedJobs.length, icon: 'work-outline' },
-    { label: 'Applicants', value: totalApplicantsCount, icon: 'people-outline' },
-    { label: 'Pending review', value: recentApplicants.filter((app) => app.status === 'pending').length, icon: 'hourglass-empty' },
-    { label: 'Hired', value: recentApplicants.filter((app) => app.status === 'accepted').length, icon: 'check-circle-outline' },
+  const pendingApplicantsCount = recentApplicants.filter((app) => app.status === 'pending').length;
+  const stats = [
+    { label: isHousehold ? 'Openings' : 'Jobs posted', value: postedJobs.length, route: jobsRoute, accessibilityLabel: 'View all job listings' },
+    { label: 'Applicants', value: totalApplicantsCount, route: '/employer/applicants-list', accessibilityLabel: 'View all applicants' },
+    { label: 'Hired', value: recentApplicants.filter((app) => app.status === 'accepted').length, route: '/employer/applicants-list', accessibilityLabel: 'View hiring applications' },
   ];
   const shortcuts: { label: string; icon: IconName; route: string }[] = [
-    { label: isHousehold ? 'Openings' : 'My jobs', icon: 'work-outline', route: jobsRoute },
-    { label: 'Applicants', icon: 'people-outline', route: '/employer/applicants-list' },
-    { label: 'Messages', icon: 'chat-bubble-outline', route: '/employer/(tabs)/messages' },
+    { label: 'Messages', icon: 'chat-bubble-outline', route: `/employer/(tabs)/messages?type=${role}` },
     { label: 'Verification', icon: 'verified-user', route: verificationRoute },
   ];
   const applicationStatus = (status: string) => {
@@ -255,105 +257,161 @@ export default function SharedDashboardScreen() {
   );
 
   return (
-    <View className="flex-1" style={{ backgroundColor: colors.background }}>
-      <SafeStatusBar />
-      <View className="w-full max-w-2xl self-center px-6 pt-2 pb-3 flex-row items-center gap-3">
+    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+      <SafeStatusBar backgroundColor={theme.background} darkBackgroundColor={theme.background} />
+      <View style={styles.header}>
         <DrawerMenuButton onPress={() => setDrawerVisible(true)} />
-        <Text className="flex-1 text-xl font-bold tracking-tight" style={{ color: colors.text }}>DiskarTech<Text style={{ color: colors.primary }}>.</Text></Text>
+        <DiskarTechWordmark />
         <AccountHeaderActions />
       </View>
 
-      <View className="flex-1">
-        <ScrollView className="flex-1" contentContainerClassName="w-full max-w-2xl self-center px-6 pt-3 pb-6" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={accent} />}>
-          <Text className="text-sm font-medium mb-2" style={{ color: colors.textSecondary }}>{greeting}</Text>
-          <View className="flex-row items-center gap-2">
-            <Text className="shrink text-2xl font-bold leading-8 tracking-tight" numberOfLines={2} style={{ color: colors.text }}>{displayName}</Text>
-            {isVerified && <TouchableOpacity onPress={() => router.push(verificationRoute)} accessibilityRole="button" accessibilityLabel="View verified account status" hitSlop={8}><MaterialIcons name="verified" size={21} color={success} /></TouchableOpacity>}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[theme.primary]} tintColor={theme.primary} />}>
+        <View style={styles.identity}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 4 }}>
+            <Text style={[tokens.type.label, { color: theme.secondary }]}>{greeting}</Text>
+            <Text style={[tokens.type.label, { color: theme.secondary }]}>{dashboardDate}</Text>
           </View>
-          <Text className="text-sm leading-6 mt-2 mb-5" style={{ color: colors.textSecondary }}>{isHousehold ? 'Find student help for your home and manage your openings.' : 'Keep your job listings and student applications in one place.'}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text accessibilityRole="header" style={[tokens.type.name, { flexShrink: 1, color: theme.foreground }]}>{displayName}</Text>
+            {isVerified && <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75}
+              accessibilityRole="button" accessibilityLabel="View verified account status" style={styles.iconButton}>
+              <MaterialIcons name="verified" size={23} color={theme.success} accessible={false} />
+            </TouchableOpacity>}
+          </View>
+          <Text style={[tokens.type.body, { color: theme.secondary }]}>{isHousehold ? 'Manage the help you need at home.' : 'Manage jobs and student applications.'}</Text>
+        </View>
 
-          {!isVerified && rejectionReason && <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Review rejected verification documents" className="rounded-2xl border p-4 flex-row items-start gap-3 mb-5" style={{ backgroundColor: accentSurface, borderColor: isDark ? '#66303A' : '#FECDD3' }}>
-            <MaterialIcons name="error-outline" size={22} color={accent} />
-            <View className="flex-1"><Text className="text-sm font-semibold" style={{ color: accent }}>Update verification documents</Text><Text className="text-xs leading-5 mt-1" numberOfLines={2} style={{ color: accent }}>{rejectionReason}</Text></View>
-            <MaterialIcons name="chevron-right" size={22} color={accent} />
-          </TouchableOpacity>}
+        <View style={styles.mainActions}>
+          <TouchableOpacity onPress={handlePost} activeOpacity={0.8} accessibilityRole="button"
+            accessibilityLabel={isHousehold ? 'Post an opening' : 'Post a new job'} style={[styles.postButton, { backgroundColor: theme.primary }]}>
+            <MaterialIcons name="add" size={22} color={theme.onPrimary} accessible={false} />
+            <Text style={[tokens.type.action, { flexShrink: 1, color: theme.onPrimary }]}>{isHousehold ? 'Post an opening' : 'Post a job'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/employer/applicants-list')} activeOpacity={0.75}
+            accessibilityRole="button" accessibilityLabel="Open applicants" style={[styles.applicantsButton, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+            <MaterialIcons name="people-outline" size={21} color={theme.primary} accessible={false} />
+            <Text style={[tokens.type.action, { flexShrink: 1, color: theme.foreground }]}>Applicants</Text>
+          </TouchableOpacity>
+        </View>
 
-          <View className="rounded-3xl border p-5 mb-6" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            <View className="flex-row items-start gap-3 mb-4">
-              <View className="w-12 h-12 rounded-2xl items-center justify-center" style={{ backgroundColor: accentSurface }}><MaterialIcons name={isHousehold ? 'home-work' : 'work-outline'} size={24} color={accent} /></View>
-              <View className="flex-1"><Text className="text-lg font-bold leading-6" style={{ color: colors.text }}>{isHousehold ? 'Need a helping hand?' : 'Find your next team member'}</Text><Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>Share an opening with students looking for part-time work.</Text></View>
-            </View>
-            <TouchableOpacity onPress={handlePost} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={isHousehold ? 'Post an opening' : 'Post a new job'} className="min-h-12 rounded-xl flex-row items-center justify-center gap-2 px-4 py-3" style={{ backgroundColor: colors.primary }}>
-              <MaterialIcons name="add" size={21} color="#FFFFFF" /><Text className="text-sm font-semibold text-white">{isHousehold ? 'Post an opening' : 'Post a new job'}</Text>
+        {!isVerified && <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75}
+          accessibilityRole="button" accessibilityLabel={rejectionReason ? 'Review rejected verification documents' : 'View account verification'}
+          style={[styles.notice, { backgroundColor: theme.accentSurface, borderColor: theme.accentBorder }]}>
+          <MaterialIcons name={rejectionReason ? 'error-outline' : 'verified-user'} size={22} color={theme.primary} accessible={false} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[tokens.type.action, { color: theme.actionText }]}>{rejectionReason ? 'Update verification documents' : 'Verify your account to start posting'}</Text>
+            <Text style={[tokens.type.label, { color: theme.secondary }]}>{rejectionReason || 'View your verification status and required documents.'}</Text>
+          </View>
+          <MaterialIcons name="chevron-right" size={22} color={theme.primary} accessible={false} />
+        </TouchableOpacity>}
+
+        <View style={[styles.metrics, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          {stats.map((stat, index) => <TouchableOpacity key={stat.label} onPress={() => router.push(stat.route as any)} activeOpacity={0.75}
+            accessibilityRole="button" accessibilityLabel={stat.accessibilityLabel} style={[styles.metric, index > 0 ? { borderLeftWidth: 1, borderLeftColor: theme.border } : undefined]}>
+            <Text style={[tokens.type.value, { color: theme.foreground, fontVariant: ['tabular-nums'] }]}>{loadingJobs || jobsError ? '\u2014' : stat.value}</Text>
+            <Text style={[tokens.type.label, { color: theme.secondary, textAlign: 'center' }]}>{stat.label}</Text>
+          </TouchableOpacity>)}
+        </View>
+
+        {!loadingJobs && !jobsError && pendingApplicantsCount > 0 && <TouchableOpacity onPress={() => router.push('/employer/applicants-list')}
+          accessibilityRole="button" accessibilityLabel={`Review ${pendingApplicantsCount} pending applications`} activeOpacity={0.75}
+          style={[styles.reviewQueue, { backgroundColor: theme.accentSurface, borderLeftColor: theme.primary }]}>
+          <MaterialIcons name="pending-actions" size={25} color={theme.primary} accessible={false} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={[tokens.type.action, { color: theme.actionText }]}>{pendingApplicantsCount} {pendingApplicantsCount === 1 ? 'application to review' : 'applications to review'}</Text>
+            <Text style={[tokens.type.label, { color: theme.secondary }]}>Review student applications and respond.</Text>
+          </View>
+          <MaterialIcons name="chevron-right" size={22} color={theme.primary} accessible={false} />
+        </TouchableOpacity>}
+
+        <View style={styles.shortcuts}>{shortcuts.map(item => <TouchableOpacity key={item.label} onPress={() => router.push(item.route as any)}
+          activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={item.label}
+          style={[styles.shortcut, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+          <MaterialIcons name={item.icon} size={21} color={theme.primary} accessible={false} />
+          <Text style={[tokens.type.action, { flexShrink: 1, color: theme.foreground }]}>{item.label}</Text>
+          <MaterialIcons name="chevron-right" size={18} color={theme.secondary} accessible={false} />
+        </TouchableOpacity>)}</View>
+
+        {jobsError && <TouchableOpacity onPress={onRefresh} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Retry dashboard update"
+          style={[styles.notice, { backgroundColor: theme.accentSurface, borderColor: theme.accentBorder }]}>
+          <MaterialIcons name="refresh" size={22} color={theme.primary} accessible={false} />
+          <Text style={[tokens.type.label, { flex: 1, color: theme.actionText }]}>Could not update your dashboard. Tap to retry.</Text>
+        </TouchableOpacity>}
+
+        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <View style={styles.sectionHeader}>
+            <Text accessibilityRole="header" style={[tokens.type.section, { flex: 1, color: theme.foreground }]}>Recent applicants</Text>
+            <TouchableOpacity onPress={() => router.push('/employer/applicants-list')} activeOpacity={0.75}
+              accessibilityRole="button" accessibilityLabel="View all applicants" style={styles.viewAll}>
+              <Text style={[tokens.type.action, { color: theme.actionText }]}>View all</Text>
+              <MaterialIcons name="chevron-right" size={18} color={theme.primary} accessible={false} />
             </TouchableOpacity>
           </View>
-
-          <Text className="text-lg font-bold mb-3" style={{ color: colors.text }}>Overview</Text>
-          <View className="gap-3 mb-6">
-            {[stats.slice(0, 2), stats.slice(2)].map((row, index) => <View key={index} className="flex-row gap-3">{row.map((stat) => <View key={stat.label} className="flex-1 rounded-2xl border p-4" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-              <View className="w-10 h-10 rounded-xl items-center justify-center mb-3" style={{ backgroundColor: accentSurface }}><MaterialIcons name={stat.icon} size={20} color={colors.accent} /></View>
-              <Text className="text-2xl font-bold" style={{ color: colors.text }}>{loadingJobs || jobsError ? '\u2014' : stat.value}</Text>
-              <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{stat.label}</Text>
-            </View>)}</View>)}
-          </View>
-
-          <Text className="text-lg font-bold mb-3" style={{ color: colors.text }}>Quick access</Text>
-          <View className="flex-row gap-2 mb-6">{shortcuts.map((item) => <TouchableOpacity key={item.label} onPress={() => router.push(item.route as any)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={item.label} className="flex-1 items-center rounded-2xl border px-1 py-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            <View className="w-10 h-10 rounded-xl items-center justify-center mb-2" style={{ backgroundColor: accentSurface }}><MaterialIcons name={item.icon} size={20} color={colors.accent} /></View>
-            <Text className="text-xs font-medium text-center" numberOfLines={2} style={{ color: colors.textSecondary }}>{item.label}</Text>
-          </TouchableOpacity>)}</View>
-
-          {jobsError && <TouchableOpacity onPress={onRefresh} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Retry dashboard update" className="flex-row items-center gap-2 rounded-xl p-3 mb-5" style={{ backgroundColor: accentSurface }}>
-            <MaterialIcons name="refresh" size={18} color={accent} /><Text className="flex-1 text-xs leading-5" style={{ color: accent }}>Could not update your dashboard. Tap to retry.</Text>
-          </TouchableOpacity>}
-
-          <View className="rounded-3xl border p-4 mb-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            <View className="flex-row items-center gap-2 mb-3">
-              <Text className="flex-1 text-lg font-bold" style={{ color: colors.text }}>Recent applicants</Text>
-              <TouchableOpacity onPress={() => router.push('/employer/applicants-list')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View all applicants" className="min-h-12 items-center justify-center px-1"><Text className="text-xs font-semibold" style={{ color: accent }}>View all</Text></TouchableOpacity>
-            </View>
-            {loadingJobs ? <ActivityIndicator color={colors.primary} className="my-5" /> : recentApplicants.length ? recentApplicants.slice(0, 3).map((app, index) => {
-              const status = applicationStatus(app.status);
-              return <TouchableOpacity key={app.id} onPress={() => router.push(`/employer/applicant-details?applicationId=${app.id}`)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`View application from ${app.name}`} className={index ? 'flex-row items-center gap-3 py-4 border-t' : 'flex-row items-center gap-3 py-3'} style={{ borderTopColor: colors.border }}>
-                <Avatar uri={app.avatar} name={app.initials} size={40} />
-                <View className="flex-1"><Text className="text-sm font-semibold" numberOfLines={1} style={{ color: colors.text }}>{app.name}</Text><Text className="text-xs leading-5 mt-1" numberOfLines={1} style={{ color: colors.textSecondary }}>{app.position}</Text><View className="self-start rounded-lg px-2 py-1 mt-2" style={{ backgroundColor: status.background }}><Text className="text-xs font-medium" style={{ color: status.color }}>{status.label}</Text></View></View>
-                <MaterialIcons name="chevron-right" size={21} color={colors.textSecondary} />
-              </TouchableOpacity>;
-            }) : <View className="items-center py-5"><View className="w-12 h-12 rounded-2xl items-center justify-center mb-3" style={{ backgroundColor: subtle }}><MaterialIcons name={jobsError ? 'wifi-off' : 'people-outline'} size={24} color={colors.textSecondary} /></View><Text className="text-sm font-semibold text-center" style={{ color: colors.text }}>{jobsError ? 'Applicants unavailable' : 'No applicants yet'}</Text><Text className="text-xs leading-5 text-center mt-1" style={{ color: colors.textSecondary }}>{jobsError ? 'Pull down to refresh and try again.' : 'New applications will appear here.'}</Text></View>}
-          </View>
-
-          <View className="rounded-3xl border p-4" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            <View className="flex-row items-center gap-2 mb-3">
-              <Text className="flex-1 text-lg font-bold" style={{ color: colors.text }}>{isHousehold ? 'Posted openings' : 'Posted jobs'}</Text>
-              <TouchableOpacity onPress={() => router.push(jobsRoute)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View all job listings" className="min-h-12 items-center justify-center px-1"><Text className="text-xs font-semibold" style={{ color: accent }}>View all</Text></TouchableOpacity>
-            </View>
-            {loadingJobs ? <ActivityIndicator color={colors.primary} className="my-5" /> : postedJobs.length ? postedJobs.slice(0, 3).map((job, index) => {
-              const active = jobIsActive(job);
-              const label = active ? 'Active' : String(job.status).toLowerCase() === 'archived' ? 'Archived' : String(job.status).toLowerCase() === 'inactive' ? 'Inactive' : 'Closed';
-              const rate = dailyRate(job.salary);
-              const count = applicantCount(job);
-              return <TouchableOpacity key={job.id} onPress={() => { setSelectedJob(job); setIsDetailsModalVisible(true); }} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`View details for ${job.title}`} className={index ? 'py-4 border-t' : 'py-3'} style={{ borderTopColor: colors.border }}>
-                <View className="flex-row items-start gap-3">
-                  <View className="w-10 h-10 rounded-xl items-center justify-center" style={{ backgroundColor: subtle }}><MaterialIcons name={isHousehold ? 'home-work' : 'work-outline'} size={20} color={colors.textSecondary} /></View>
-                  <View className="flex-1"><Text className="text-sm font-semibold leading-5" numberOfLines={2} style={{ color: colors.text }}>{job.title}</Text><View className="flex-row flex-wrap gap-1 mt-1"><Text className="text-xs font-semibold" style={{ color: colors.text }}>{rate}</Text>{rate !== 'Rate not set' && <Text className="text-xs" style={{ color: colors.textSecondary }}>{getSalaryUnit(job.salary_type)}</Text>}</View></View>
-                  <MaterialIcons name="chevron-right" size={21} color={colors.textSecondary} />
+          {loadingJobs ? <ActivityIndicator color={theme.primary} style={{ marginVertical: 24 }} /> : recentApplicants.length ? recentApplicants.slice(0, 3).map((app, index) => {
+            const status = applicationStatus(app.status);
+            return <TouchableOpacity key={app.id} onPress={() => router.push(`/employer/applicant-details?applicationId=${app.id}`)} activeOpacity={0.75}
+              accessibilityRole="button" accessibilityLabel={`View application from ${app.name}`}
+              style={[styles.applicantRow, index > 0 ? { borderTopWidth: 1, borderTopColor: theme.border } : undefined]}>
+              <Avatar uri={app.avatar} name={app.name} size={42} fallbackBackgroundColor={theme.muted} fallbackTextColor={theme.foreground} initialsStyle={{ fontSize: 15, fontWeight: '600' }} />
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <Text style={[tokens.type.body, { fontWeight: '600', color: theme.foreground }]} numberOfLines={1}>{app.name}</Text>
+                <Text style={[tokens.type.label, { color: theme.secondary }]} numberOfLines={2}>{app.position}</Text>
+                <View style={[styles.statusBadge, { backgroundColor: status.background }]}>
+                  <Text style={[tokens.type.label, { fontWeight: '500', color: status.color }]}>{status.label}</Text>
                 </View>
-                <View className="flex-row flex-wrap items-center justify-between gap-2 mt-3">
-                  <View className="flex-row items-center gap-1.5 rounded-lg px-2 py-1" style={{ backgroundColor: active ? (isDark ? '#143B32' : '#F0FDF4') : subtle }}><View className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: active ? success : colors.textSecondary }} /><Text className="text-xs font-medium" style={{ color: active ? success : colors.textSecondary }}>{label}</Text></View>
-                  <Text className="text-xs" style={{ color: colors.textSecondary }}>{count} {count === 1 ? 'applicant' : 'applicants'}</Text>
-                </View>
-              </TouchableOpacity>;
-            }) : <View className="items-center py-5"><View className="w-12 h-12 rounded-2xl items-center justify-center mb-3" style={{ backgroundColor: subtle }}><MaterialIcons name={jobsError ? 'wifi-off' : 'work-outline'} size={24} color={colors.textSecondary} /></View><Text className="text-sm font-semibold text-center" style={{ color: colors.text }}>{jobsError ? 'Listings unavailable' : 'No openings yet'}</Text><Text className="text-xs leading-5 text-center mt-1" style={{ color: colors.textSecondary }}>{jobsError ? 'Pull down to refresh and try again.' : 'Post an opening to start receiving applications.'}</Text>{!jobsError && <TouchableOpacity onPress={handlePost} activeOpacity={0.75} accessibilityRole="button" className="min-h-12 flex-row items-center gap-1 rounded-xl px-3 mt-4" style={{ backgroundColor: accentSurface }}><MaterialIcons name="add" size={18} color={accent} /><Text className="text-xs font-semibold" style={{ color: accent }}>{isHousehold ? 'Post an opening' : 'Post a job'}</Text></TouchableOpacity>}</View>}
+              </View>
+              <MaterialIcons name="chevron-right" size={21} color={theme.primary} accessible={false} />
+            </TouchableOpacity>;
+          }) : <View style={styles.empty}>
+            <MaterialIcons name={jobsError ? 'wifi-off' : 'people-outline'} size={28} color={theme.primary} accessible={false} />
+            <Text style={[tokens.type.body, { fontWeight: '600', color: theme.foreground }]}>{jobsError ? 'Applicants unavailable' : 'No applicants yet'}</Text>
+            <Text style={[tokens.type.label, { color: theme.secondary, textAlign: 'center' }]}>{jobsError ? 'Pull down to refresh and try again.' : 'Applications from students will appear here.'}</Text>
+          </View>}
+        </View>
+
+        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <View style={styles.sectionHeader}>
+            <Text accessibilityRole="header" style={[tokens.type.section, { flex: 1, color: theme.foreground }]}>{isHousehold ? 'Posted openings' : 'Posted jobs'}</Text>
+            <TouchableOpacity onPress={() => router.push(jobsRoute)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View all job listings" style={styles.viewAll}>
+              <Text style={[tokens.type.action, { color: theme.actionText }]}>View all</Text>
+              <MaterialIcons name="chevron-right" size={18} color={theme.primary} accessible={false} />
+            </TouchableOpacity>
           </View>
-          <EmployerTabBarSpacer />
-        </ScrollView>
-        <LinearGradient
-          accessible={false}
-          pointerEvents="none"
-          colors={[colors.background, `${colors.background}00`]}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 20 }}
-        />
-      </View>
+          {loadingJobs ? <ActivityIndicator color={theme.primary} style={{ marginVertical: 24 }} /> : postedJobs.length ? postedJobs.slice(0, 3).map((job, index) => {
+            const active = jobIsActive(job);
+            const label = active ? 'Active' : String(job.status).toLowerCase() === 'archived' ? 'Archived' : String(job.status).toLowerCase() === 'inactive' ? 'Inactive' : 'Closed';
+            const rate = dailyRate(job.salary);
+            const count = applicantCount(job);
+            return <TouchableOpacity key={job.id} onPress={() => { setSelectedJob(job); setIsDetailsModalVisible(true); }} activeOpacity={0.75}
+              accessibilityRole="button" accessibilityLabel={`View details for ${job.title}`}
+              style={[styles.jobRow, index > 0 ? { borderTopWidth: 1, borderTopColor: theme.border } : undefined]}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                <MaterialIcons name={isHousehold ? 'home-work' : 'work-outline'} size={22} color={theme.primary} accessible={false} style={{ marginTop: 2 }} />
+                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                  <Text style={[tokens.type.body, { fontWeight: '600', color: theme.foreground }]} numberOfLines={2}>{job.title}</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 4 }}>
+                    <Text style={[tokens.type.body, { fontWeight: '700', color: rate === 'Rate not set' ? theme.secondary : theme.success }]}>{rate}</Text>
+                    {rate !== 'Rate not set' && <Text style={[tokens.type.label, { color: theme.secondary }]}>{getSalaryUnit(job.salary_type)}</Text>}
+                  </View>
+                </View>
+                <MaterialIcons name="chevron-right" size={21} color={theme.primary} accessible={false} />
+              </View>
+              <View style={styles.jobMeta}>
+                <View style={[styles.statusBadge, { backgroundColor: active ? theme.successSurface : theme.muted }]}>
+                  <Text style={[tokens.type.label, { fontWeight: '500', color: active ? theme.success : theme.secondary }]}>{label}</Text>
+                </View>
+                <Text style={[tokens.type.label, { color: theme.secondary }]}>{count} {count === 1 ? 'applicant' : 'applicants'}</Text>
+              </View>
+            </TouchableOpacity>;
+          }) : <View style={styles.empty}>
+            <MaterialIcons name={jobsError ? 'wifi-off' : 'work-outline'} size={28} color={theme.primary} accessible={false} />
+            <Text style={[tokens.type.body, { fontWeight: '600', color: theme.foreground }]}>{jobsError ? 'Listings unavailable' : 'Your first opening starts here'}</Text>
+            <Text style={[tokens.type.label, { color: theme.secondary, textAlign: 'center' }]}>{jobsError ? 'Pull down to refresh and try again.' : 'Use the Post button above to find student help.'}</Text>
+          </View>}
+        </View>
+        <EmployerTabBarSpacer />
+      </ScrollView>
 
       <JobDetailsModal visible={isDetailsModalVisible} job={selectedJob} onClose={() => { setIsDetailsModalVisible(false); setSelectedJob(null); }} onJobUpdated={() => fetchDashboardData(true)} />
       <NotificationModal visible={notificationConfig.visible} title={notificationConfig.title} message={notificationConfig.message} iconName={notificationConfig.iconName} iconColor={notificationConfig.iconColor} iconBgColor={notificationConfig.iconBgColor} primaryButtonText={notificationConfig.primaryButtonText} onPrimaryPress={notificationConfig.onPrimaryPress} secondaryButtonText={notificationConfig.secondaryButtonText} onSecondaryPress={notificationConfig.onSecondaryPress} buttonLayout="row" />
@@ -361,3 +419,28 @@ export default function SharedDashboardScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: { width: '100%', maxWidth: tokens.contentWidth, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  content: { width: '100%', maxWidth: tokens.contentWidth, alignSelf: 'center', paddingHorizontal: tokens.page, paddingTop: 12, paddingBottom: 16 },
+  identity: { paddingHorizontal: 4, gap: 5, marginBottom: 20 },
+  iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  mainActions: { flexDirection: 'row', alignItems: 'stretch', gap: 8, marginBottom: 16 },
+  postButton: { flex: 1.25, minHeight: 50, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  applicantsButton: { flex: 1, minHeight: 50, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  notice: { borderWidth: 1, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
+  metrics: { borderWidth: 1, borderRadius: tokens.radius, flexDirection: 'row', paddingVertical: 16, marginBottom: 16 },
+  metric: { flex: 1, minHeight: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 4 },
+  reviewQueue: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, borderLeftWidth: 3, marginBottom: 16, minHeight: 72 },
+  shortcuts: { flexDirection: 'row', gap: 8, marginBottom: 24 },
+  shortcut: { flex: 1, minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  card: { padding: 16, borderWidth: 1, borderRadius: tokens.radius, marginBottom: 16 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  viewAll: { minHeight: 48, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  applicantRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, minHeight: 76 },
+  statusBadge: { alignSelf: 'flex-start', borderRadius: 7, paddingHorizontal: 8, paddingVertical: 3, maxWidth: '100%' },
+  empty: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 8, gap: 8 },
+  jobRow: { paddingVertical: 16, gap: 12 },
+  jobMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 32 },
+});

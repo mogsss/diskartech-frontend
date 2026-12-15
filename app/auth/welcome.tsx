@@ -1,11 +1,15 @@
-import SafeStatusBar from '@/components/ui/SafeStatusBar';
+import DiskarTechWordmark from '@/components/ui/DiskarTechWordmark';
+import { Colors } from '@/constants/colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useEffect } from 'react';
 import {
   Image,
-  Platform,
+  StyleSheet,
+  useWindowDimensions,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -15,7 +19,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { redirectUserByRole } from '@/utils/authNavigation';
 
 export default function WelcomeScreen() {
-  const { isDark, colors } = useDarkMode();
+  const { isDark, colors, toggleDarkMode } = useDarkMode();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -40,169 +46,69 @@ export default function WelcomeScreen() {
     checkAuth();
   }, []);
 
-  return (
-    <View className="flex-1" style={{ backgroundColor: '#991B1B' }}>
-      <SafeStatusBar backgroundColor="#B91C1C" style="light" />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1 }}
-        style={{ backgroundColor: '#991B1B' }}
-        bounces={false}
-      >
-        {/* Red Hero Header */}
-        <LinearGradient
-          colors={['#DC2626', '#B91C1C', '#991B1B']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            minHeight: 360,
-            justifyContent: 'center',
-          }}
-          className={`px-6 items-center ${Platform.OS === 'ios' ? 'pt-16 pb-16' : 'pt-14 pb-16'
-            }`}
-        >
-          {/* Subtle Ambient Light Orbs */}
-          <View className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-white/10" />
-          <View className="absolute -bottom-10 -left-10 w-44 h-44 rounded-full bg-black/15" />
-
-          {/* App Logo Squircle with Crisp White Border */}
-          <View
-            style={{
-              width: 96,
-              height: 96,
-              borderRadius: 28,
-              overflow: 'hidden',
-              backgroundColor: '#B91C1C',
-              borderWidth: 2.5,
-              borderColor: '#DC2626',
-              marginBottom: 14,
-              alignItems: 'center',
-              justifyContent: 'center',
-              shadowColor: '#000000',
-              shadowOffset: { width: 0, height: 6 },
-              shadowOpacity: 0.35,
-              shadowRadius: 12,
-              elevation: 8,
-            }}
-          >
-            <Image
-              source={require('../../assets/images/icon.png')}
-              style={{ width: 88, height: 88, borderRadius: 24 }}
-              resizeMode="cover"
-            />
-          </View>
-
-          {/* Brand Name */}
-          <Text
-            className="text-[28px] text-center"
-            style={{ color: '#FFFFFF', fontFamily: 'Poppins-Bold', letterSpacing: -0.8, lineHeight: 36 }}
-          >
-            DiskarTech
-          </Text>
-
-          {/* Subtitle */}
-          <Text
-            className="text-base mt-1 text-center"
-            style={{ color: 'rgba(255, 255, 255, 0.95)', fontFamily: 'Poppins-Regular', lineHeight: 24 }}
-          >
-            Smart Jobs for Working Students
-          </Text>
-
-        </LinearGradient>
-
-        {/* Action Center - Dark Curved Sheet with Bold Top Border Radius Over Red */}
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: colors.background,
-            borderTopLeftRadius: 40,
-            borderTopRightRadius: 40,
-            paddingTop: 44,
-            shadowColor: '#000000',
-            shadowOffset: { width: 0, height: -8 },
-            shadowOpacity: isDark ? 0.5 : 0.18,
-            shadowRadius: 18,
-            elevation: 16,
-          }}
-          className="px-6 pb-8 justify-between"
-        >
-          <View>
-            {/* Header */}
-            <View className="mb-6 items-center">
-              <Text className="text-2xl font-bold text-center" style={{ color: colors.text }}>
-                Get Started
-              </Text>
-              <Text className="text-base text-center mt-1.5" style={{ color: colors.textSecondary }}>
-                Find student-friendly work or hire local talent today.
-              </Text>
-            </View>
-
-            {/* Direct Action Buttons */}
-            <View className="gap-3">
-              {/* Primary Action: Direct to Login */}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => router.push('/auth/login')}
-                accessibilityRole="button"
-                accessibilityLabel="Log in to your account"
-                style={{ minHeight: 50, backgroundColor: colors.primary }}
-                className="w-full px-4 py-3.5 rounded-[20px] flex-row items-center justify-center gap-2"
-              >
-                <Text className="text-lg font-semibold text-white text-center">
-                  Log in
-                </Text>
-              </TouchableOpacity>
-
-              {/* Google sign-in through the existing login flow */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => router.push({ pathname: '/auth/login', params: { google: '1' } })}
-                accessibilityRole="button"
-                accessibilityLabel="Continue with Google"
-                style={{
-                  minHeight: 50,
-                  backgroundColor: isDark ? colors.surface : '#FFFFFF',
-                  borderColor: colors.border,
-                }}
-                className="w-full px-4 py-3.5 rounded-[20px] flex-row items-center justify-center gap-2.5 border"
-              >
-                <Image source={require('../../assets/images/google-g.png')} style={{ width: 18, height: 18 }} resizeMode="contain" />
-                <Text className="text-base font-bold text-center" style={{ color: colors.text }}>
-                  Continue with Google
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <View className="flex-row items-center gap-4 mt-6 mb-3">
-              <View className="flex-1 h-px" style={{ backgroundColor: colors.border }} accessible={false} />
-              <Text className="text-sm" style={{ color: colors.textSecondary }}>or</Text>
-              <View className="flex-1 h-px" style={{ backgroundColor: colors.border }} accessible={false} />
-            </View>
-            <View className="flex-row flex-wrap items-center justify-center">
-              <Text className="text-base" style={{ color: colors.textSecondary }}>Don&apos;t have an account?</Text>
-              <TouchableOpacity
-                onPress={() => router.push('/auth/student-register')}
-                accessibilityRole="button"
-                accessibilityLabel="Create an account"
-                activeOpacity={0.7}
-                className="min-h-11 px-2 items-center justify-center"
-              >
-                <Text className="text-base font-semibold" style={{ color: isDark ? colors.accent : colors.primary }}>Create an account</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* App Version Footer */}
-          <View className="items-center justify-center mt-8">
-            <Text
-              className="text-[11px] font-medium tracking-wide"
-              style={{ color: colors.textSecondary }}
-            >
-              DiskarTech v1.0.0
-            </Text>
-          </View>
+  return <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <StatusBar style={isDark ? 'light' : 'dark'} />
+    <ScrollView showsVerticalScrollIndicator={false} bounces={false}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
+      <View style={styles.header}>
+        <DiskarTechWordmark />
+        <TouchableOpacity onPress={() => void toggleDarkMode()} activeOpacity={0.75} accessibilityRole="button"
+          accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'} style={styles.themeButton}>
+          <MaterialIcons name={isDark ? 'light-mode' : 'dark-mode'} size={23} color={colors.text} accessible={false} />
+        </TouchableOpacity>
+      </View>
+      <View style={[styles.hero, { minHeight: height < 650 ? 230 : 276 }]}>
+        <Image source={require('../../assets/images/diskartech-watermark.png')} resizeMode="contain" accessible={false} style={styles.watermark} />
+        <View style={styles.heroContent}>
+          <Text accessibilityRole="header" style={[styles.heroTitle, { fontSize: width < 360 ? 28 : 32 }]}>Local jobs.{'\n'}Student talent.</Text>
+          <Text style={styles.heroDescription}>Find work that fits your studies, or hire students in your community.</Text>
         </View>
-      </ScrollView>
-    </View>
-  );
+      </View>
+      <View style={styles.actions}>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Get Started</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Choose how you’d like to continue.</Text>
+        <TouchableOpacity activeOpacity={0.8} onPress={() => router.push('/auth/login')}
+          accessibilityRole="button" accessibilityLabel="Log in to your account" style={styles.login}>
+          <Text style={styles.loginText}>Log in</Text>
+          <MaterialIcons name="arrow-forward" size={19} color="#FFFFFF" accessible={false} />
+        </TouchableOpacity>
+        <TouchableOpacity activeOpacity={0.8} onPress={() => router.push({ pathname: '/auth/login', params: { google: '1' } })}
+          accessibilityRole="button" accessibilityLabel="Continue with Google"
+          style={[styles.google, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Image source={require('../../assets/images/google-g.png')} style={styles.googleLogo} resizeMode="contain" accessible={false} />
+          <Text style={[styles.googleText, { color: colors.text }]}>Continue with Google</Text>
+        </TouchableOpacity>
+        <View style={styles.createRow}>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>New to DiskarTech?</Text>
+          <TouchableOpacity onPress={() => router.push('/auth/student-register')} accessibilityRole="button" accessibilityLabel="Create an account" activeOpacity={0.75} style={styles.createButton}>
+            <Text style={styles.createText}>Create an account</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </ScrollView>
+  </View>;
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24 },
+  themeButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  hero: { backgroundColor: Colors.primary, borderRadius: 24, paddingHorizontal: 24, paddingVertical: 28, justifyContent: 'center', overflow: 'hidden' },
+  watermark: { position: 'absolute', width: 230, height: 230, right: -28, bottom: 0, tintColor: '#FFFFFF', opacity: 0.13 },
+  heroContent: { gap: 16 },
+  heroTitle: { fontFamily: 'Poppins-Bold', lineHeight: 42, letterSpacing: -0.9, color: '#FFFFFF' },
+  heroDescription: { fontSize: 14, lineHeight: 23, color: '#FFFFFF', maxWidth: 300 },
+  actions: { marginTop: 28, paddingHorizontal: 2 },
+  title: { fontFamily: 'Poppins-Bold', fontSize: 23, lineHeight: 31, letterSpacing: -0.4, marginBottom: 6 },
+  subtitle: { fontSize: 13, lineHeight: 21 },
+  login: { backgroundColor: Colors.primary, borderRadius: 12, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16, marginTop: 20 },
+  loginText: { color: '#FFFFFF', fontSize: 14, lineHeight: 21, fontWeight: '600' },
+  google: { borderWidth: 1, borderRadius: 12, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16, marginTop: 12 },
+  googleLogo: { width: 20, height: 20 },
+  googleText: { fontSize: 13, lineHeight: 20, fontWeight: '600' },
+  createRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 16 },
+  createButton: { minHeight: 44, justifyContent: 'center' },
+  createText: { color: Colors.primary, fontSize: 12, lineHeight: 19, fontWeight: '600' },
+});

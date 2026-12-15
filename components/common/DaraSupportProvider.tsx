@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router, usePathname } from 'expo-router';
+import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useStartupConsent } from '@/components/common/StartupConsentGate';
-import { isDaraScreen } from '@/utils/daraChathead';
+import { daraApplicationContext, isDaraScreen } from '@/utils/daraChathead';
 import DaraChathead from './DaraChathead';
 import SupportAiModal from './SupportAiModal';
 
@@ -12,6 +12,8 @@ export const useDaraSupport = () => useContext(DaraContext);
 
 export default function DaraSupportProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const params = useGlobalSearchParams();
+  const applicationId = daraApplicationContext(pathname, params.applicationId);
   const accepted = useStartupConsent();
   const [session, setSession] = useState<{ userId: string; revision: number } | null>(null);
   const [checkedPath, setCheckedPath] = useState<string | null>(null);
@@ -57,7 +59,7 @@ export default function DaraSupportProvider({ children }: { children: React.Reac
         {children}
       </View>
       <DaraChathead visible={eligible && !visible} onOpen={openDara} />
-      {session && <SupportAiModal key={`${session.userId}:${session.revision}`} visible={eligible && visible} onClose={closeDara} />}
+      {session && <SupportAiModal key={`${session.userId}:${session.revision}`} sessionUserId={session.userId} applicationId={applicationId} visible={eligible && visible} onClose={closeDara} />}
     </DaraContext.Provider>
   );
 }

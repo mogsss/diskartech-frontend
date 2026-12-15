@@ -1,17 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  Animated,
-  Dimensions,
-  Easing,
-  Switch,
-  TouchableWithoutFeedback,
-  Platform,
-  StatusBar as RNStatusBar,
+  AccessibilityInfo, Animated, Easing, Modal, PanResponder, Platform, Pressable,
+  ScrollView, StatusBar as RNStatusBar, StyleSheet, Switch, Text,
+  TouchableOpacity, useWindowDimensions, View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
@@ -23,12 +14,7 @@ import { useDarkMode } from '@/hooks/useDarkMode';
 import { useToast } from '@/hooks/useToast';
 import { Colors } from '@/constants/colors';
 import { clearStorageForLogout } from '@/utils/logoutStorage';
-
-const normalizeRoute = (route: string) =>
-  route.split(/[?#]/)[0].replace(/\/\([^/]+\)/g, '').replace(/\/+$/, '') || '/';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 340);
+import { normalizeSidebarRoute, sidebarNavigation, SidebarItem } from '@/utils/sidebarNavigation';
 
 export interface SideDrawerMenuProps {
   visible: boolean;
@@ -41,865 +27,196 @@ export interface SideDrawerMenuProps {
     isVerified?: boolean;
     rejectionReason?: string | null;
   };
-  onLogout?: () => void;
+  onLogout?: () => void | Promise<void>;
 }
 
-export default function SideDrawerMenu({
-  visible,
-  onClose,
-  user,
-  onLogout,
-}: SideDrawerMenuProps) {
+export default function SideDrawerMenu({ visible, onClose, user, onLogout }: SideDrawerMenuProps) {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { colors, isDark, toggleDarkMode } = useDarkMode();
   const { showToast } = useToast();
-
   const [modalVisible, setModalVisible] = useState(visible);
-  const [logoutModalVisible, setLogoutModalVisible] = useState(false);
-  const slideAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [logoutVisible, setLogoutVisible] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const progress = useRef(new Animated.Value(0)).current;
+  const closing = useRef(false);
+  const currentProgress = useRef(0);
+  const dragStart = useRef(1);
+  const swipeHandlers = useRef({ enabled: false, begin: () => {}, move: (_dx: number) => {}, release: (_dx: number, _vx: number) => {} });
+  const panResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => swipeHandlers.current.enabled && Math.abs(gesture.dx) > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+    onPanResponderGrant: () => swipeHandlers.current.begin(),
+    onPanResponderMove: (_, gesture) => swipeHandlers.current.move(gesture.dx),
+    onPanResponderRelease: (_, gesture) => swipeHandlers.current.release(gesture.dx, gesture.vx),
+    onPanResponderTerminate: () => swipeHandlers.current.release(0, 0),
+    onPanResponderTerminationRequest: () => false,
+  })).current;
+  const drawerWidth = Math.min(width * 0.82, 320);
+  const navigation = sidebarNavigation(user.role);
+  const secondary = isDark ? '#ACB8C9' : '#596779';
+  const verificationColor = user.isVerified ? (isDark ? '#65E99B' : '#167346') : user.rejectionReason ? (isDark ? '#FF9098' : '#B52533') : secondary;
+  const verificationLabel = user.isVerified ? 'Verified' : user.rejectionReason ? 'Needs update' : 'Not verified';
+  const safeTop = Math.max(insets.top, Platform.OS === 'android' ? RNStatusBar.currentHeight || 0 : 0) + 8;
 
   useEffect(() => {
+    const listener = progress.addListener(({ value }) => { currentProgress.current = value; });
+    return () => progress.removeListener(listener);
+  }, [progress]);
+
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (mounted) setReduceMotion(value); }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => { mounted = false; subscription.remove(); };
+  }, []);
+
+  useEffect(() => {
+    progress.stopAnimation();
     if (visible) {
+      closing.current = false;
       setModalVisible(true);
-      Animated.parallel([
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: 260,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 260,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      setLogoutModalVisible(false);
-      Animated.parallel([
-        Animated.timing(slideAnim, {
-          toValue: -DRAWER_WIDTH,
-          duration: 220,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setModalVisible(false);
-      });
+      Animated.timing(progress, { toValue: 1, duration: reduceMotion ? 0 : 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    } else if (!closing.current) {
+      setLogoutVisible(false);
+      Animated.timing(progress, { toValue: 0, duration: reduceMotion ? 0 : 180, useNativeDriver: true })
+        .start(({ finished }) => { if (finished) setModalVisible(false); });
     }
-  }, [visible, slideAnim, fadeAnim]);
+    return () => progress.stopAnimation();
+  }, [visible, progress, reduceMotion]);
 
-  const handleClose = (callback?: unknown) => {
-    setLogoutModalVisible(false);
-    Animated.parallel([
-      Animated.timing(slideAnim, {
-        toValue: -DRAWER_WIDTH,
-        duration: 200,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      setModalVisible(false);
-      onClose();
-      if (typeof callback === 'function') {
-        callback();
-      }
-    });
+  const close = (after?: () => void, velocity?: number) => {
+    if (closing.current) return;
+    closing.current = true;
+    setLogoutVisible(false);
+    progress.stopAnimation();
+    const animation = velocity !== undefined && !reduceMotion
+      ? Animated.spring(progress, { toValue: 0, velocity, stiffness: 420, damping: 42, mass: 1, overshootClamping: true, useNativeDriver: true })
+      : Animated.timing(progress, { toValue: 0, duration: reduceMotion ? 0 : 180, easing: Easing.in(Easing.cubic), useNativeDriver: true });
+    animation
+      .start(({ finished }) => {
+        if (!finished) return;
+        setModalVisible(false);
+        onClose();
+        after?.();
+      });
   };
-
-  const handleNavigate = (route: string) => {
-    handleClose(() => {
-      setTimeout(() => {
-        router.push(route as any);
-      }, 60);
-    });
-  };
-
-  const handleLogoutPress = () => {
-    setLogoutModalVisible(true);
-  };
-
-  const handleConfirmLogout = () => {
-    handleClose(async () => {
-      if (onLogout) {
-        onLogout();
+  swipeHandlers.current = {
+    enabled: !logoutVisible,
+    begin: () => {
+      progress.stopAnimation(value => { dragStart.current = value; currentProgress.current = value; });
+      closing.current = false;
+    },
+    move: dx => progress.setValue(Math.max(0, Math.min(1, dragStart.current + dx / drawerWidth))),
+    release: (dx, vx) => {
+      if (dx < 0 && (currentProgress.current < 0.6 || vx < -0.5)) {
+        close(undefined, vx * 1000 / drawerWidth);
       } else {
-        try {
-          await clearStorageForLogout(AsyncStorage);
-          showToast({ type: 'success', title: 'Logged out', message: 'You have been logged out successfully.' });
-        } catch (error) {
-          console.error('Error clearing storage on logout:', error);
-        }
-        router.replace('/auth/welcome' as any);
+        const animation = reduceMotion
+          ? Animated.timing(progress, { toValue: 1, duration: 0, useNativeDriver: true })
+          : Animated.spring(progress, { toValue: 1, velocity: vx * 1000 / drawerWidth, stiffness: 420, damping: 42, mass: 1, overshootClamping: true, useNativeDriver: true });
+        animation.start();
       }
-    });
+    },
+  };
+  const navigate = (route: string) => close(() => {
+    if (normalizeSidebarRoute(route) !== normalizeSidebarRoute(pathname)) router.push(route as never);
+  });
+  const confirmLogout = () => close(() => {
+    void (async () => {
+      if (onLogout) { await onLogout(); return; }
+      try {
+        await clearStorageForLogout(AsyncStorage);
+        showToast({ type: 'success', title: 'Logged out', message: 'You have been logged out successfully.' });
+      } catch { console.warn('Unable to clear cached account data during logout.'); }
+      router.replace('/auth/welcome');
+    })();
+  });
+
+  const renderItem = (item: SidebarItem) => {
+    const active = normalizeSidebarRoute(item.route) === normalizeSidebarRoute(pathname);
+    const foreground = active ? '#FFFFFF' : colors.text;
+    return <TouchableOpacity key={item.key} accessibilityRole="button" accessibilityLabel={item.label}
+      accessibilityState={{ selected: active }} aria-selected={active} onPress={() => navigate(item.route)} activeOpacity={0.75}
+      style={[styles.item, { backgroundColor: active ? Colors.primary : 'transparent' }]}>
+      <MaterialIcons name={item.icon} size={20} color={active ? '#FFFFFF' : secondary} accessible={false} />
+      <Text style={[styles.itemLabel, { color: foreground, fontWeight: active ? '600' : '500' }]}>{item.label}</Text>
+      {item.key === 'verification' && <Text style={[styles.verification, { color: active ? '#FFFFFF' : verificationColor }]}>{verificationLabel}</Text>}
+    </TouchableOpacity>;
   };
 
   if (!modalVisible) return null;
-
-  const isHousehold = user.role === 'household';
-  const isStudent = user.role === 'student';
-
-  const activeColor = isDark ? colors.accent : colors.primary;
-  const activeSurface = isDark ? 'rgba(220, 38, 38, 0.15)' : '#FFF1F2';
-  const isRouteActive = (route: string) => normalizeRoute(pathname) === normalizeRoute(route);
-  const navigationStyle = (route: string) => ({
-    backgroundColor: isRouteActive(route) ? activeSurface : 'transparent',
-    borderLeftWidth: 3,
-    borderLeftColor: isRouteActive(route) ? activeColor : 'transparent',
-  });
-
-
-  const statusBarHeight = Platform.OS === 'android' ? (RNStatusBar.currentHeight || 36) : insets.top;
-  const safeTopPadding = Math.max(insets.top || 0, statusBarHeight || 0) + (Platform.OS === 'android' ? 14 : 10);
-
-  return (
-    <Modal
-      transparent
-      visible={modalVisible}
-      animationType="none"
-      onRequestClose={() => handleClose()}
-      statusBarTranslucent
-    >
-      <View style={{ flex: 1, flexDirection: 'row' }}>
-        {/* Animated Dim Overlay / Backdrop */}
-        <TouchableWithoutFeedback onPress={() => handleClose()}>
-          <Animated.View
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(0, 0, 0, 0.55)',
-              opacity: fadeAnim,
-            }}
-          />
-        </TouchableWithoutFeedback>
-
-        {/* Animated Sliding Drawer Container */}
-        <Animated.View
-          style={{
-            width: DRAWER_WIDTH,
-            height: '100%',
-            backgroundColor: colors.surface,
-            transform: [{ translateX: slideAnim }],
-            shadowColor: '#000',
-            shadowOffset: { width: 4, height: 0 },
-            shadowOpacity: 0.3,
-            shadowRadius: 10,
-            elevation: 16,
-            paddingTop: safeTopPadding,
-            paddingBottom: Math.max(insets.bottom, 16),
-          }}
-        >
-          {/* Top Bar: Brand Logo & Close Button */}
-          <View
-            style={{
-              paddingHorizontal: 20,
-              paddingTop: 4,
-              paddingBottom: 12,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-
-
+  return <Modal transparent visible={modalVisible} animationType="none" statusBarTranslucent
+    onRequestClose={() => logoutVisible ? setLogoutVisible(false) : close()}>
+    <View style={styles.overlay} accessibilityViewIsModal>
+      <Pressable testID="sidebar-backdrop" onPress={() => close()} accessible={false} style={StyleSheet.absoluteFill}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(3, 7, 18, 0.55)', opacity: progress }]} />
+      </Pressable>
+      <Animated.View testID="sidebar-panel" {...panResponder.panHandlers}
+        accessibilityActions={[{ name: 'escape', label: 'Close navigation menu' }]}
+        onAccessibilityEscape={() => close()}
+        onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'escape') close(); }} style={[styles.drawer, {
+        width: drawerWidth, paddingTop: safeTop, backgroundColor: colors.surface,
+        opacity: progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.8, 1, 1] }),
+        transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth, 0] }) }],
+      }]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="View your profile" disabled={!navigation.profileRoute}
+          onPress={() => navigation.profileRoute && navigate(navigation.profileRoute)} activeOpacity={0.75}
+          style={[styles.identity, { borderBottomColor: colors.border }]}>
+          <Avatar uri={user.avatarUri} name={user.name || 'Your account'} size={44} borderRadius={14}
+            fallbackBackgroundColor={isDark ? '#3A2630' : '#FFF0F1'} fallbackTextColor={isDark ? '#FF8993' : Colors.primary} />
+          <View style={styles.identityText}>
+            <Text style={[styles.name, { color: colors.text }]}><Text>{user.name || 'Your account'}</Text>{user.isVerified && <Text>{' '}<MaterialIcons name="verified" size={17} color={isDark ? '#65E99B' : '#168343'} accessible={false} /></Text>}</Text>
+            <Text style={[styles.accountType, { color: secondary }]}>{navigation.roleLabel}</Text>
           </View>
+          {navigation.profileRoute && <MaterialIcons name="chevron-right" size={19} color={secondary} accessible={false} />}
+        </TouchableOpacity>
 
-          {/* Simple Minimalist Profile Row (As requested) */}
-          <TouchableOpacity
-            onPress={() =>
-              handleNavigate(
-                isStudent
-                  ? '/students/(tabs)/profile'
-                  : `/employer/(tabs)/profile?type=${user.role}`
-              )
-            }
-            activeOpacity={0.7}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingHorizontal: 20,
-              paddingVertical: 12,
-              borderBottomWidth: 1,
-              borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-            }}
-          >
-            {/* Avatar */}
-            <View
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 24,
-                overflow: 'hidden',
-                backgroundColor: isDark ? '#334155' : '#E2E8F0',
-                marginRight: 14,
-              }}
-              className="items-center justify-center"
-            >
-              <Avatar
-                uri={user.avatarUri || ''}
-                name={user.avatarInitials || user.name}
-                size={48}
-              />
-            </View>
+        <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={styles.menuContent}>
+          {navigation.sections.map(section => <View key={section.label} style={styles.section}>
+            <Text style={[styles.sectionLabel, { color: secondary }]}>{section.label}</Text>
+            {section.items.map(renderItem)}
+          </View>)}
+        </ScrollView>
 
-            {/* Name + View account details */}
-            <View style={{ flex: 1, justifyContent: 'center' }}>
-              <View className="flex-row items-center gap-1.5">
-                <Text
-                  style={{ color: colors.text }}
-                  className="text-[15px] font-bold tracking-tight shrink"
-                  numberOfLines={1}
-                >
-                  {user.name}
-                </Text>
-                {user.isVerified ? (
-                  <MaterialIcons name="verified" size={17} color={Colors.verified} />
-                ) : user.rejectionReason ? (
-                  <MaterialIcons name="error" size={17} color={Colors.rejected} />
-                ) : (
-                  <MaterialIcons name="schedule" size={17} color={Colors.pending} />
-                )}
-              </View>
-              <Text
-                style={{ color: colors.textSecondary }}
-                className="text-xs font-normal mt-0.5"
-              >
-                View account details
-              </Text>
-            </View>
-
-            {/* Chevron Right */}
-            <MaterialIcons name="chevron-right" size={22} color={colors.textSecondary} />
+        <View style={[styles.footer, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={styles.themeRow}>
+            <MaterialIcons name={isDark ? 'dark-mode' : 'light-mode'} size={22} color={secondary} accessible={false} />
+            <Text style={[styles.itemLabel, { color: colors.text }]}>Dark mode</Text>
+            <Switch accessibilityLabel="Dark mode" value={isDark} onValueChange={() => void toggleDarkMode()}
+              trackColor={{ false: isDark ? '#526176' : '#CBD5E1', true: Colors.primary }} thumbColor="#FFFFFF" />
+          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Log out" onPress={() => setLogoutVisible(true)} activeOpacity={0.75}
+            style={[styles.logout, { borderColor: Colors.primary }]}>
+            <MaterialIcons name="logout" size={21} color={Colors.primary} accessible={false} />
+            <Text style={[styles.logoutLabel, { color: Colors.primary }]}>Log out</Text>
           </TouchableOpacity>
-
-          {/* Menu Items (Scrollable) */}
-          <ScrollView
-            className="flex-1 mt-2 px-4"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 20 }}
-          >
-            {/* Group: Core Navigation */}
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive(isStudent ? '/students/(tabs)/home' : `/employer/(tabs)/dashboard?type=${user.role}`) }}
-              activeOpacity={0.7}
-              onPress={() => handleNavigate(isStudent ? '/students/(tabs)/home' : `/employer/(tabs)/dashboard?type=${user.role}`)}
-              style={[{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                marginBottom: 6,
-              }, navigationStyle(isStudent ? '/students/(tabs)/home' : `/employer/(tabs)/dashboard?type=${user.role}`)]}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isRouteActive(isStudent ? '/students/(tabs)/home' : `/employer/(tabs)/dashboard?type=${user.role}`) ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons name="home" size={20} color={isRouteActive(isStudent ? '/students/(tabs)/home' : `/employer/(tabs)/dashboard?type=${user.role}`) ? activeColor : colors.text} />
-              </View>
-              <Text style={{ color: isRouteActive(isStudent ? '/students/(tabs)/home' : `/employer/(tabs)/dashboard?type=${user.role}`) ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                {isStudent ? 'Home' : ' Home'}
-              </Text>
-            </TouchableOpacity>
-
-            {isStudent ? (
-              <>
-                <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive('/students/(tabs)/applications') }}
-                  activeOpacity={0.7}
-                  onPress={() => handleNavigate('/students/(tabs)/applications')}
-                  style={[{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    paddingVertical: 12,
-                    paddingHorizontal: 12,
-                    borderRadius: 14,
-                    marginBottom: 6,
-                  }, navigationStyle('/students/(tabs)/applications')]}
-                >
-                  <View
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      backgroundColor: isRouteActive('/students/(tabs)/applications') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginRight: 12,
-                    }}
-                  >
-                    <MaterialIcons name="description" size={20} color={isRouteActive('/students/(tabs)/applications') ? activeColor : colors.text} />
-                  </View>
-                  <Text style={{ color: isRouteActive('/students/(tabs)/applications') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                    My Applications
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive('/students/(tabs)/search') }}
-                  activeOpacity={0.7}
-                  onPress={() => handleNavigate('/students/(tabs)/search')}
-                  style={[{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    paddingVertical: 12,
-                    paddingHorizontal: 12,
-                    borderRadius: 14,
-                    marginBottom: 6,
-                  }, navigationStyle('/students/(tabs)/search')]}
-                >
-                  <View
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      backgroundColor: isRouteActive('/students/(tabs)/search') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginRight: 12,
-                    }}
-                  >
-                    <MaterialIcons name="search" size={20} color={isRouteActive('/students/(tabs)/search') ? activeColor : colors.text} />
-                  </View>
-                  <Text style={{ color: isRouteActive('/students/(tabs)/search') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                    Search Jobs
-                  </Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive('/employer/job-posting') }}
-                  activeOpacity={0.7}
-                  onPress={() => handleNavigate('/employer/job-posting')}
-                  style={[{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    paddingVertical: 12,
-                    paddingHorizontal: 12,
-                    borderRadius: 14,
-                    marginBottom: 6,
-                  }, navigationStyle('/employer/job-posting')]}
-                >
-                  <View
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      backgroundColor: isRouteActive('/employer/job-posting') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginRight: 12,
-                    }}
-                  >
-                    <MaterialIcons name="work" size={20} color={isRouteActive('/employer/job-posting') ? activeColor : colors.text} />
-                  </View>
-                  <Text style={{ color: isRouteActive('/employer/job-posting') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                    {isHousehold ? 'Post an Opening' : 'Post a New Job'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive(`/employer/(tabs)/jobs?type=${user.role}`) }}
-                  activeOpacity={0.7}
-                  onPress={() => handleNavigate(`/employer/(tabs)/jobs?type=${user.role}`)}
-                  style={[{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    paddingVertical: 12,
-                    paddingHorizontal: 12,
-                    borderRadius: 14,
-                    marginBottom: 6,
-                  }, navigationStyle(`/employer/(tabs)/jobs?type=${user.role}`)]}
-                >
-                  <View
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      backgroundColor: isRouteActive(`/employer/(tabs)/jobs?type=${user.role}`) ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginRight: 12,
-                    }}
-                  >
-                    <MaterialIcons name="work" size={20} color={isRouteActive(`/employer/(tabs)/jobs?type=${user.role}`) ? activeColor : colors.text} />
-                  </View>
-                  <Text style={{ color: isRouteActive(`/employer/(tabs)/jobs?type=${user.role}`) ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                    My Jobs
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive('/employer/applicants-list') }}
-                  activeOpacity={0.7}
-                  onPress={() => handleNavigate('/employer/applicants-list')}
-                  style={[{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    paddingVertical: 12,
-                    paddingHorizontal: 12,
-                    borderRadius: 14,
-                    marginBottom: 6,
-                  }, navigationStyle('/employer/applicants-list')]}
-                >
-                  <View
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      backgroundColor: isRouteActive('/employer/applicants-list') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginRight: 12,
-                    }}
-                  >
-                    <MaterialIcons name="people" size={20} color={isRouteActive('/employer/applicants-list') ? activeColor : colors.text} />
-                  </View>
-                  <Text style={{ color: isRouteActive('/employer/applicants-list') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                    Applicants List
-                  </Text>
-                </TouchableOpacity>
-              </>
-            )}
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive(isStudent ? '/students/(tabs)/messages' : '/employer/(tabs)/messages') }}
-              activeOpacity={0.7}
-              onPress={() => handleNavigate(isStudent ? '/students/(tabs)/messages' : '/employer/(tabs)/messages')}
-              style={[{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                marginBottom: 6,
-              }, navigationStyle(isStudent ? '/students/(tabs)/messages' : '/employer/(tabs)/messages')]}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isRouteActive(isStudent ? '/students/(tabs)/messages' : '/employer/(tabs)/messages') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons name="chat" size={20} color={isRouteActive(isStudent ? '/students/(tabs)/messages' : '/employer/(tabs)/messages') ? activeColor : colors.text} />
-              </View>
-              <Text style={{ color: isRouteActive(isStudent ? '/students/(tabs)/messages' : '/employer/(tabs)/messages') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                Messages
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive('/notifications') }}
-              activeOpacity={0.7}
-              onPress={() => handleNavigate('/notifications')}
-              style={[{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                marginBottom: 12,
-              }, navigationStyle('/notifications')]}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isRouteActive('/notifications') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons name="notifications" size={20} color={isRouteActive('/notifications') ? activeColor : colors.text} />
-              </View>
-              <Text style={{ color: isRouteActive('/notifications') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                Notifications
-              </Text>
-            </TouchableOpacity>
-
-            {/* Group: Account & Verification */}
-            <Text
-              style={{ color: colors.textSecondary }}
-              className="text-[11px] font-bold uppercase tracking-wider mb-2 ml-2"
-            >
-              Account & Security
-            </Text>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive(isStudent ? '/students/(tabs)/profile' : `/employer/(tabs)/profile?type=${user.role}`) }}
-              activeOpacity={0.7}
-              onPress={() => handleNavigate(isStudent ? '/students/(tabs)/profile' : `/employer/(tabs)/profile?type=${user.role}`)}
-              style={[{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                marginBottom: 6,
-              }, navigationStyle(isStudent ? '/students/(tabs)/profile' : `/employer/(tabs)/profile?type=${user.role}`)]}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isRouteActive(isStudent ? '/students/(tabs)/profile' : `/employer/(tabs)/profile?type=${user.role}`) ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons name="person" size={20} color={isRouteActive(isStudent ? '/students/(tabs)/profile' : `/employer/(tabs)/profile?type=${user.role}`) ? activeColor : colors.text} />
-              </View>
-              <Text style={{ color: isRouteActive(isStudent ? '/students/(tabs)/profile' : `/employer/(tabs)/profile?type=${user.role}`) ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                My Profile
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive(isStudent
-                    ? '/students/verification-status'
-                    : `/employer/verification-status?type=${isHousehold ? 'household' : 'business'}`) }}
-              activeOpacity={0.7}
-              onPress={() =>
-                handleNavigate(
-                  isStudent
-                    ? '/students/verification-status'
-                    : `/employer/verification-status?type=${isHousehold ? 'household' : 'business'}`
-                )
-              }
-              style={[{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                marginBottom: 6,
-              }, navigationStyle(isStudent
-                    ? '/students/verification-status'
-                    : `/employer/verification-status?type=${isHousehold ? 'household' : 'business'}`)]}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isRouteActive(isStudent
-                    ? '/students/verification-status'
-                    : `/employer/verification-status?type=${isHousehold ? 'household' : 'business'}`) ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons
-                  name={
-                    user.isVerified
-                      ? 'verified-user'
-                      : user.rejectionReason
-                        ? 'error-outline'
-                        : 'schedule'
-                  }
-                  size={20}
-                  color={
-                    isRouteActive(isStudent
-                      ? '/students/verification-status'
-                      : `/employer/verification-status?type=${isHousehold ? 'household' : 'business'}`)
-                      ? activeColor
-                      : colors.text
-                  }
-                />
-              </View>
-              <Text style={{ color: isRouteActive(isStudent
-                    ? '/students/verification-status'
-                    : `/employer/verification-status?type=${isHousehold ? 'household' : 'business'}`) ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                Verification Status
-              </Text>
-
-              {/* Status Pill */}
-              <View
-                style={{
-                  backgroundColor: user.isVerified
-                    ? 'rgba(76, 175, 80, 0.12)'
-                    : user.rejectionReason
-                      ? 'rgba(244, 67, 54, 0.12)'
-                      : 'rgba(255, 152, 0, 0.12)',
-                  borderColor: user.isVerified
-                    ? 'rgba(76, 175, 80, 0.3)'
-                    : user.rejectionReason
-                      ? 'rgba(244, 67, 54, 0.3)'
-                      : 'rgba(255, 152, 0, 0.3)',
-                }}
-                className="px-2 py-0.5 rounded-full border mr-1.5"
-              >
-                <Text
-                  style={{
-                    color: user.isVerified
-                      ? Colors.verified
-                      : user.rejectionReason
-                        ? Colors.rejected
-                        : Colors.pending,
-                    fontSize: 10,
-                    fontWeight: '700',
-                  }}
-                >
-                  {user.isVerified
-                    ? 'Verified'
-                    : user.rejectionReason
-                      ? 'Rejected'
-                      : 'Pending'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive('/settings') }}
-              activeOpacity={0.7}
-              onPress={() => handleNavigate('/settings')}
-              style={[{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                marginBottom: 12,
-              }, navigationStyle('/settings')]}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isRouteActive('/settings') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons name="settings" size={20} color={isRouteActive('/settings') ? activeColor : colors.text} />
-              </View>
-              <Text style={{ color: isRouteActive('/settings') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                Settings
-              </Text>
-            </TouchableOpacity>
-
-            {/* Group: Preferences & Support */}
-            <Text
-              style={{ color: colors.textSecondary }}
-              className="text-[11px] font-bold uppercase tracking-wider mb-2 ml-2"
-            >
-              Preferences & Info
-            </Text>
-
-            {/* Dark Mode Switch Row */}
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 10,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC',
-                marginBottom: 6,
-              }}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons
-                  name={isDark ? 'dark-mode' : 'light-mode'}
-                  size={20}
-                  color={colors.text}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text }} className="text-sm font-semibold">
-                  Dark Mode
-                </Text>
-                <Text style={{ color: colors.textSecondary }} className="text-[11px]">
-                  {isDark ? 'Dark theme enabled' : 'Light theme enabled'}
-                </Text>
-              </View>
-              <Switch
-                value={isDark}
-                onValueChange={toggleDarkMode}
-                trackColor={{ false: '#CBD5E1', true: '#DC2626' }}
-                thumbColor="#FFFFFF"
-              />
-            </View>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive('/help-center') }}
-              activeOpacity={0.7}
-              onPress={() => handleNavigate('/help-center')}
-              style={[{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                marginBottom: 6,
-              }, navigationStyle('/help-center')]}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isRouteActive('/help-center') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons name="help" size={20} color={isRouteActive('/help-center') ? activeColor : colors.text} />
-              </View>
-              <Text style={{ color: isRouteActive('/help-center') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                Help Center & FAQs
-              </Text>
-              <MaterialIcons name="chevron-right" size={20} color={isRouteActive('/help-center') ? activeColor : colors.textSecondary} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ selected: isRouteActive('/about-diskartech') }}
-              activeOpacity={0.7}
-              onPress={() => handleNavigate('/about-diskartech')}
-              style={[{
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                marginBottom: 6,
-              }, navigationStyle('/about-diskartech')]}
-            >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: isRouteActive('/about-diskartech') ? activeSurface : isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginRight: 12,
-                }}
-              >
-                <MaterialIcons name="info" size={20} color={isRouteActive('/about-diskartech') ? activeColor : colors.text} />
-              </View>
-              <Text style={{ color: isRouteActive('/about-diskartech') ? activeColor : colors.text, flex: 1 }} className="text-sm font-semibold">
-                About DiskarTech
-              </Text>
-              <MaterialIcons name="chevron-right" size={20} color={isRouteActive('/about-diskartech') ? activeColor : colors.textSecondary} />
-            </TouchableOpacity>
-          </ScrollView>
-
-          {/* Sticky Bottom Footer (Logout Button + Version) */}
-          <View
-            style={{
-              paddingHorizontal: 16,
-              paddingTop: 12,
-              borderTopWidth: 1,
-              borderTopColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
-            }}
-          >
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleLogoutPress}
-              accessibilityRole="button"
-              accessibilityLabel="Log out"
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingVertical: 12,
-                borderRadius: 14,
-                backgroundColor: 'rgba(220, 38, 38, 0.08)',
-                gap: 8,
-              }}
-            >
-              <MaterialIcons name="logout" size={18} color={colors.accent} />
-              <Text style={{ color: '#DC2626' }} className="text-sm font-bold">
-                Log Out
-              </Text>
-            </TouchableOpacity>
-
-            <Text
-              style={{ color: colors.textSecondary }}
-              className="text-[10px] text-center mt-2.5 font-medium"
-            >
-              DiskarTech v1.0.0
-            </Text>
-          </View>
-        </Animated.View>
-      </View>
-      <NotificationModal
-        visible={logoutModalVisible}
-        title="Log Out"
-        message="Are you sure you want to Log Out?"
-        iconName="logout"
-        iconColor="#DC2626"
-        iconBgColor="bg-red-50"
-        primaryButtonText="Log Out"
-        onPrimaryPress={handleConfirmLogout}
-        secondaryButtonText="Cancel"
-        onSecondaryPress={() => setLogoutModalVisible(false)}
-        buttonLayout="row"
-      />
-    </Modal>
-  );
+        </View>
+      </Animated.View>
+    </View>
+    <NotificationModal visible={logoutVisible} title="Log out?" message="You can sign back in anytime."
+      iconName="logout" iconColor={Colors.primary} iconBgColor="bg-red-50" primaryButtonText="Log out"
+      onPrimaryPress={confirmLogout} secondaryButtonText="Cancel" onSecondaryPress={() => setLogoutVisible(false)} buttonLayout="row" />
+  </Modal>;
 }
+
+const styles = StyleSheet.create({
+  overlay: { flex: 1, flexDirection: 'row' },
+  drawer: { height: '100%', shadowColor: '#000000', shadowOffset: { width: 6, height: 0 }, shadowOpacity: 0.16, shadowRadius: 18, elevation: 18 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
+  identityText: { flex: 1, minWidth: 0, gap: 4 },
+  name: { fontSize: 14, lineHeight: 21, fontWeight: '600' },
+  accountType: { fontSize: 12, lineHeight: 18 },
+  scroll: { flex: 1 },
+  menuContent: { paddingHorizontal: 10, paddingTop: 12, paddingBottom: 10 },
+  section: { marginBottom: 12, gap: 2 },
+  sectionLabel: { fontSize: 11, lineHeight: 17, fontWeight: '600', paddingHorizontal: 12, marginBottom: 5 },
+  item: { minHeight: 44, borderRadius: 11, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  itemLabel: { flex: 1, fontSize: 13, lineHeight: 20, fontWeight: '500' },
+  verification: { fontSize: 10, lineHeight: 16, fontWeight: '600', flexShrink: 1, textAlign: 'right', maxWidth: 77 },
+  footer: { paddingHorizontal: 14, borderTopWidth: 1, paddingTop: 4, gap: 4 },
+  themeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 8 },
+  logout: { borderWidth: 1, borderRadius: 12, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  logoutLabel: { fontSize: 13, lineHeight: 20, fontWeight: '600' },
+});

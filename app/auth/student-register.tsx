@@ -11,11 +11,12 @@ import { GoogleAuthProfile } from '@/utils/googleAuth';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { useToast } from '@/hooks/useToast';
 import { useRegistrationKeyboard } from '@/hooks/useRegistrationKeyboard';
+import { registrationTextError, registrationLocationError, registrationServerErrors, type RegistrationServerError } from '@/utils/registrationValidation';
 import { isValidMobileNumber, MOBILE_NUMBER_ERROR } from '@/utils/phoneNumber';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Text, TouchableOpacity, View } from 'react-native';
 import api from '@/api/axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -27,7 +28,7 @@ const getAgeError = (value: string) => {
 };
 
 type RegistrationField = 'firstName' | 'lastName' | 'age' | 'gender' | 'phone' | 'location'
-  | 'school' | 'course' | 'yearLevel' | 'email' | 'password' | 'confirmPassword';
+  | 'school' | 'course' | 'yearLevel' | 'email' | 'password' | 'confirmPassword' | 'middleName' | 'detailedAddress';
 type RegistrationInput = Exclude<RegistrationField, 'gender' | 'location' | 'course' | 'yearLevel'>
   | 'middleName' | 'detailedAddress';
 
@@ -69,6 +70,8 @@ export default function RegisterStudentScreen() {
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
   const [loading, setLoading] = useState(false);
   const [registrationError, setRegistrationError] = useState('');
+  const submittingRef = useRef(false);
+  const [serverErrors, setServerErrors] = useState<Partial<Record<RegistrationField, RegistrationServerError>>>({});
   const [touched, setTouched] = useState<Partial<Record<RegistrationField, boolean>>>({});
 
   const touchFields = (...fields: RegistrationField[]) => {
@@ -99,21 +102,51 @@ export default function RegisterStudentScreen() {
   const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
 
   const fieldErrors: Record<RegistrationField, string> = {
-    firstName: firstName.trim() ? '' : 'First name is required.',
-    lastName: lastName.trim() ? '' : 'Last name is required.',
+    firstName: registrationTextError(firstName, 'First name'),
+    middleName: registrationTextError(middleName, 'Middle name', false),
+    detailedAddress: registrationTextError(detailedAddress, 'Detailed address', false, 500),
+    lastName: registrationTextError(lastName, 'Last name'),
     age: ageError || getAgeError(age),
-    gender: gender ? '' : 'Please select your gender.',
+    gender: registrationTextError(gender, 'Gender'),
     phone: isValidMobileNumber(phone) ? '' : MOBILE_NUMBER_ERROR,
-    location: selectedAddress ? '' : 'Please pinpoint your location on the map.',
-    school: school.trim() ? '' : 'School name is required.',
-    course: course ? '' : 'Please select your course or program.',
-    yearLevel: yearLevel ? '' : 'Please select your year level.',
+    location: registrationLocationError(selectedAddress, latitude, longitude),
+    school: registrationTextError(school, 'School name'),
+    course: registrationTextError(course, 'Course or program'),
+    yearLevel: registrationTextError(yearLevel, 'Year level'),
     email: emailError || (!email.trim() ? 'Email address is required.'
       : email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter a valid email address.' : ''),
     password: passwordError || (!password ? 'Password is required.'
       : !hasMinLength || !hasNumber || !hasUpper || !hasSpecialChar ? 'Please meet all password requirements.' : ''),
     confirmPassword: confirmPasswordError || (!confirmPassword ? 'Please confirm your password.'
       : password !== confirmPassword ? 'Passwords do not match.' : ''),
+  };
+  const fieldValues: Record<RegistrationField, string> = { firstName, middleName, lastName, detailedAddress, phone, email, password, confirmPassword, age, gender, school, course, yearLevel, location: JSON.stringify([selectedAddress, latitude, longitude]) };
+  if (!fieldErrors.lastName && [firstName, middleName, lastName].map(value => value.trim()).filter(Boolean).join(' ').length > 255) fieldErrors.lastName = 'Full name must be 255 characters or fewer.';
+  for (const field of Object.keys(serverErrors) as RegistrationField[]) {
+    const error = serverErrors[field];
+    if (error && error.value === fieldValues[field]) fieldErrors[field] = error.message;
+  }
+  const stepFields: Record<number, RegistrationField[]> = {
+    1: ['firstName', 'middleName', 'lastName', 'age', 'gender', 'phone', 'location', 'detailedAddress'],
+    2: ['school', 'course', 'yearLevel'],
+    3: isGoogleLinked ? ['email'] : ['email', 'password', 'confirmPassword'],
+  };
+  const changeStep = (target: number) => {
+    if (loading || submittingRef.current || target < 1 || target >= step) return;
+    resetKeyboard();
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    setStep(target);
+  };
+  const checkStep = (target: number) => {
+    touchFields(...stepFields[target]);
+    const invalid = stepFields[target].find(field => fieldErrors[field]);
+    if (!invalid) return true;
+    resetKeyboard();
+    setStep(target);
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    const incomplete = !fieldValues[invalid].trim() || /required|please select|pinpoint/i.test(fieldErrors[invalid]);
+    showToast({ type: 'error', title: incomplete ? 'Incomplete fields' : 'Check your input', message: fieldErrors[invalid] });
+    return false;
   };
   const visibleError = (field: RegistrationField) => touched[field] ? fieldErrors[field] : undefined;
 
@@ -122,75 +155,18 @@ export default function RegisterStudentScreen() {
   const [courseModalVisible, setCourseModalVisible] = useState(false);
   const [yearModalVisible, setYearModalVisible] = useState(false);
 
-  const validateAge = () => {
-    const error = getAgeError(age);
-    setAgeError(error);
-    return !error;
-  };
-
-  const validatePhone = () => {
-    if (isValidMobileNumber(phone)) return true;
-    showToast({ type: 'error', message: MOBILE_NUMBER_ERROR });
-    return false;
-  };
-
   const handleNext = () => {
-    if (step === 1) {
-      touchFields('firstName', 'lastName', 'age', 'gender', 'phone', 'location');
-      if (!validateAge()) return;
-      if (!firstName.trim() || !lastName.trim() || !age || !gender || !phone || !selectedAddress) {
-        showToast({ type: 'error', message: 'Please fill in all personal information and pinpoint your location.' });
-        return;
-      }
-      if (!validatePhone()) return;
-      resetKeyboard();
-      setStep(2);
-    } else if (step === 2) {
-      touchFields('school', 'course', 'yearLevel');
-      if (!school.trim() || !course || !yearLevel) {
-        showToast({ type: 'error', message: 'Please complete your school information.' });
-        return;
-      }
-      resetKeyboard();
-      setStep(3);
-    }
+    if (loading || submittingRef.current || step >= 3 || !checkStep(step)) return;
+    resetKeyboard();
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    setStep(step + 1);
   };
 
   const handleRegister = async () => {
-    touchFields('age', 'phone', 'email', 'password', 'confirmPassword');
-    if (!validateAge()) {
-      setStep(1);
-      return;
-    }
-    if (!validatePhone()) {
-      setStep(1);
-      return;
-    }
-    setEmailError('');
-    setPasswordError('');
-    setConfirmPasswordError('');
-
-    let hasError = false;
-
-    if (!email.trim() || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setEmailError(!email.trim() ? 'Email address is required.' : 'Enter a valid email address.');
-      hasError = true;
-    }
-
-    if (!isGoogleLinked) {
-      if (!hasMinLength || !hasNumber || !hasUpper || !hasSpecialChar) {
-        setPasswordError('Please meet all password requirements.');
-        hasError = true;
-      }
-
-      if (password !== confirmPassword) {
-        setConfirmPasswordError('Passwords do not match.');
-        hasError = true;
-      }
-    }
-
-    if (hasError) return;
-
+    if (loading || submittingRef.current) return;
+    for (const target of [1, 2, 3]) { if (!checkStep(target)) return; }
+    submittingRef.current = true;
+    setRegistrationError('');
     setLoading(true);
 
     try {
@@ -222,7 +198,7 @@ export default function RegisterStudentScreen() {
           await AsyncStorage.setItem('userToken', token);
         }
         const userDataToSave = user || {
-          email: email,
+          email: email.trim(),
           role: 'student',
           isEmailVerified: false,
         };
@@ -235,34 +211,34 @@ export default function RegisterStudentScreen() {
         // Diretsong pumunta sa Verify Email screen habang ipinapasa ang email at role
         router.replace({
           pathname: '/auth/verify-email',
-          params: { email: email, role: 'student' },
+          params: { email: email.trim(), role: 'student' },
         });
+      } else {
+        setRegistrationError('Registration was not completed. Your entries have been kept. Please try again.');
       }
     } catch (error: any) {
-      if (error.response && error.response.status === 422) {
-        const errors: Record<string, string[]> = error.response.data?.errors ?? {};
-        if (errors.age) {
-          setAgeError(errors.age[0]);
-          setStep(1);
+      if (error.response?.status === 422) {
+        const mapped = registrationServerErrors(error.response.data?.errors, fieldValues);
+        setServerErrors(mapped);
+        touchFields(...Object.keys(mapped) as RegistrationField[]);
+        const target = [1, 2, 3].find(number => stepFields[number].some(field => mapped[field]));
+        if (target) {
+          resetKeyboard(); setStep(target);
+          formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
         }
-        if (errors.email) setEmailError(errors.email[0]);
-        if (errors.password) setPasswordError(errors.password[0]);
-        setRegistrationError(
-          Object.values(errors).flat().join('\n')
-          || error.response.data?.message
-          || 'Please review your information and try again.'
-        );
+        setRegistrationError(Object.values(mapped).map(error => error.message).join('\n')
+          || 'Please review your information and try again. Your entries have been kept.');
       } else {
-        console.error(error);
-        const errorMsg = error.response?.data?.message || error.message;
-        Alert.alert('Registration Failed', errorMsg);
+        setRegistrationError('Could not finish registration. Your entries have been kept. Check your connection and try again.');
       }
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   const handleBack = () => {
+    if (loading || submittingRef.current) return;
     resetKeyboard();
     if (step > 1) setStep(step - 1);
     else router.back();
@@ -278,6 +254,7 @@ export default function RegisterStudentScreen() {
       title="Create Student Account"
       subtitle="Find the perfect part-time job for your studies"
       onBack={handleBack}
+      onStepChange={changeStep}
       scrollViewRef={formScrollRef}
       scrollViewProps={formScrollProps}
     >
@@ -301,7 +278,7 @@ export default function RegisterStudentScreen() {
           {!isGoogleLinked && (
             <>
               <InputField {...inputNavigation('firstName', 'middleName')} label="First Name" placeholder="Juan" keyboardType="default" icon="person" value={firstName} error={visibleError('firstName')} onBlur={() => touchFields('firstName')} onChangeText={(value) => { setFirstName(value); touchFields('firstName'); }} />
-              <InputField {...inputNavigation('middleName', 'lastName')} label="Middle Name (Optional)" placeholder="Cruz" keyboardType="default" icon="person-outline" value={middleName} onChangeText={setMiddleName} />
+              <InputField {...inputNavigation('middleName', 'lastName')} label="Middle Name (Optional)" placeholder="Cruz" keyboardType="default" icon="person-outline" value={middleName} error={visibleError('middleName')} onBlur={() => touchFields('middleName')} onChangeText={value => { setMiddleName(value); touchFields('middleName'); }} />
               <InputField {...inputNavigation('lastName', 'age')} label="Last Name" placeholder="Santos" keyboardType="default" icon="person" value={lastName} error={visibleError('lastName')} onBlur={() => touchFields('lastName')} onChangeText={(value) => { setLastName(value); touchFields('lastName'); }} />
             </>
           )}
@@ -363,7 +340,7 @@ export default function RegisterStudentScreen() {
             placeholder="e.g., Manrique St., Brgy. Zone III"
             icon="home"
             value={detailedAddress}
-            onChangeText={setDetailedAddress}
+            error={visibleError('detailedAddress')} onBlur={() => touchFields('detailedAddress')} onChangeText={value => { setDetailedAddress(value); touchFields('detailedAddress'); }}
           />
 
           <TouchableOpacity
@@ -538,27 +515,28 @@ export default function RegisterStudentScreen() {
           setSelectedAddress(data.address);
           setLatitude(data.latitude);
           setLongitude(data.longitude);
+          touchFields('location');
         }}
       />
 
       <GenderModal
         visible={genderModalVisible}
         onClose={() => { setGenderModalVisible(false); touchFields('gender'); }}
-        onSelect={setGender}
+        onSelect={value => { setGender(value); touchFields('gender'); }}
         selectedGender={gender}
       />
 
       <CourseModal
         visible={courseModalVisible}
         onClose={() => { setCourseModalVisible(false); touchFields('course'); }}
-        onSelect={setCourse}
+        onSelect={value => { setCourse(value); touchFields('course'); }}
         selectedCourse={course}
       />
 
       <YearLevelModal
         visible={yearModalVisible}
         onClose={() => { setYearModalVisible(false); touchFields('yearLevel'); }}
-        onSelect={setYearLevel}
+        onSelect={value => { setYearLevel(value); touchFields('yearLevel'); }}
         selectedYear={yearLevel}
       />
       <NotificationModal

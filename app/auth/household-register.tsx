@@ -9,16 +9,17 @@ import { GoogleAuthProfile } from '@/utils/googleAuth';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { useToast } from '@/hooks/useToast';
 import { useRegistrationKeyboard } from '@/hooks/useRegistrationKeyboard';
+import { registrationTextError, registrationLocationError, registrationServerErrors, type RegistrationServerError } from '@/utils/registrationValidation';
 import { isValidMobileNumber, MOBILE_NUMBER_ERROR } from '@/utils/phoneNumber';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Text, TouchableOpacity, View } from 'react-native';
 import api from '@/api/axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type HouseholdField = 'firstName' | 'lastName' | 'age' | 'gender' | 'phone' | 'location'
-  | 'email' | 'password' | 'confirmPassword';
+  | 'email' | 'password' | 'confirmPassword' | 'middleName' | 'detailedAddress';
 type HouseholdInput = Exclude<HouseholdField, 'gender' | 'location'> | 'middleName' | 'detailedAddress';
 
 export default function RegisterHouseholdScreen() {
@@ -55,6 +56,8 @@ export default function RegisterHouseholdScreen() {
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
   const [loading, setLoading] = useState(false);
   const [registrationError, setRegistrationError] = useState('');
+  const submittingRef = useRef(false);
+  const [serverErrors, setServerErrors] = useState<Partial<Record<HouseholdField, RegistrationServerError>>>({});
   const [touched, setTouched] = useState<Partial<Record<HouseholdField, boolean>>>({});
   const touchFields = (...fields: HouseholdField[]) => {
     setTouched(previous => ({ ...previous, ...Object.fromEntries(fields.map(field => [field, true])) }));
@@ -83,12 +86,14 @@ export default function RegisterHouseholdScreen() {
   const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
 
   const fieldErrors: Record<HouseholdField, string> = {
-    firstName: firstName.trim() ? '' : 'First name is required.',
-    lastName: lastName.trim() ? '' : 'Last name is required.',
+    firstName: registrationTextError(firstName, 'First name'),
+    middleName: registrationTextError(middleName, 'Middle name', false),
+    detailedAddress: registrationTextError(detailedAddress, 'Detailed address', false, 500),
+    lastName: registrationTextError(lastName, 'Last name'),
     age: !age.trim() ? 'Age is required.' : !/^[0-9]+$/.test(age) || Number(age) < 1 ? 'Please enter a valid age in whole years.' : '',
-    gender: gender ? '' : 'Please select your gender.',
+    gender: registrationTextError(gender, 'Gender'),
     phone: isValidMobileNumber(phone) ? '' : MOBILE_NUMBER_ERROR,
-    location: address ? '' : 'Please pinpoint your home location on the map.',
+    location: registrationLocationError(address, latitude, longitude),
     email: emailError || (!email.trim() ? 'Email address is required.'
       : email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter a valid email address.' : ''),
     password: passwordError || (!password ? 'Password is required.'
@@ -96,76 +101,51 @@ export default function RegisterHouseholdScreen() {
     confirmPassword: confirmPasswordError || (!confirmPassword ? 'Please confirm your password.'
       : password !== confirmPassword ? 'Passwords do not match.' : ''),
   };
+  const fieldValues: Record<HouseholdField, string> = { firstName, middleName, lastName, detailedAddress, phone, email, password, confirmPassword, age, gender, location: JSON.stringify([address, latitude, longitude]) };
+  if (!fieldErrors.lastName && [firstName, middleName, lastName].map(value => value.trim()).filter(Boolean).join(' ').length > 255) fieldErrors.lastName = 'Full name must be 255 characters or fewer.';
+  for (const field of Object.keys(serverErrors) as HouseholdField[]) {
+    const error = serverErrors[field];
+    if (error && error.value === fieldValues[field]) fieldErrors[field] = error.message;
+  }
+  const stepFields: Record<number, HouseholdField[]> = {
+    1: ['firstName', 'middleName', 'lastName', 'age', 'gender'],
+    2: ['phone', 'location', 'detailedAddress'],
+    3: isGoogleLinked ? ['email'] : ['email', 'password', 'confirmPassword'],
+  };
+  const changeStep = (target: number) => {
+    if (loading || submittingRef.current || target < 1 || target >= step) return;
+    resetKeyboard();
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    setStep(target);
+  };
+  const checkStep = (target: number) => {
+    touchFields(...stepFields[target]);
+    const invalid = stepFields[target].find(field => fieldErrors[field]);
+    if (!invalid) return true;
+    resetKeyboard();
+    setStep(target);
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    const incomplete = !fieldValues[invalid].trim() || /required|please select|pinpoint/i.test(fieldErrors[invalid]);
+    showToast({ type: 'error', title: incomplete ? 'Incomplete fields' : 'Check your input', message: fieldErrors[invalid] });
+    return false;
+  };
   const visibleError = (field: HouseholdField) => touched[field] ? fieldErrors[field] : undefined;
 
   // Modal Visibility
   const [genderModalVisible, setGenderModalVisible] = useState(false);
 
-  const validatePhone = () => {
-    if (isValidMobileNumber(phone)) return true;
-    showToast({ type: 'error', message: MOBILE_NUMBER_ERROR });
-    return false;
-  };
-
-  // Validation per step
   const handleNext = () => {
-    if (step === 1) {
-      touchFields('firstName', 'lastName', 'age', 'gender');
-      if (!firstName.trim() || !lastName.trim() || !age || !gender) {
-        showToast({ type: 'error', message: 'Please fill in all personal information fields.' });
-        return;
-      }
-      if (fieldErrors.age) return;
-      resetKeyboard();
-      setStep(2);
-    } else if (step === 2) {
-      touchFields('phone', 'location');
-      if (!address || !phone) {
-        showToast({ type: 'error', message: 'Please complete your home address location and phone number.' });
-        return;
-      }
-      if (!validatePhone()) return;
-      resetKeyboard();
-      setStep(3);
-    }
+    if (loading || submittingRef.current || step >= 3 || !checkStep(step)) return;
+    resetKeyboard();
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    setStep(step + 1);
   };
 
   const handleRegister = async () => {
-    touchFields('age', 'phone', 'email', 'password', 'confirmPassword');
-    if (fieldErrors.age) {
-      resetKeyboard();
-      setStep(1);
-      return;
-    }
-    if (!validatePhone()) {
-      setStep(2);
-      return;
-    }
-    setEmailError('');
-    setPasswordError('');
-    setConfirmPasswordError('');
-
-    let hasError = false;
-
-    if (!email.trim() || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setEmailError(!email.trim() ? 'Email address is required.' : 'Enter a valid email address.');
-      hasError = true;
-    }
-
-    if (!isGoogleLinked) {
-      if (!hasMinLength || !hasNumber || !hasUpper || !hasSpecialChar) {
-        setPasswordError('Please meet all password requirements.');
-        hasError = true;
-      }
-
-      if (password !== confirmPassword) {
-        setConfirmPasswordError('Passwords do not match.');
-        hasError = true;
-      }
-    }
-
-    if (hasError) return;
-
+    if (loading || submittingRef.current) return;
+    for (const target of [1, 2, 3]) { if (!checkStep(target)) return; }
+    submittingRef.current = true;
+    setRegistrationError('');
     setLoading(true);
 
     try {
@@ -195,7 +175,7 @@ export default function RegisterHouseholdScreen() {
           await AsyncStorage.setItem('userToken', token);
         }
         const userDataToSave = user || {
-          email: email,
+          email: email.trim(),
           role: 'household',
           isEmailVerified: false,
         };
@@ -208,34 +188,34 @@ export default function RegisterHouseholdScreen() {
         // 💡 Diretsong i-redirect sa Verify Email screen habang ipinapasa ang email at role
         router.replace({
           pathname: '/auth/verify-email',
-          params: { email: email, role: 'household' },
+          params: { email: email.trim(), role: 'household' },
         });
+      } else {
+        setRegistrationError('Registration was not completed. Your entries have been kept. Please try again.');
       }
     } catch (error: any) {
-      if (error.response && error.response.status === 422) {
-        const errors: Record<string, string[]> = error.response.data?.errors ?? {};
-        if (errors.email) setEmailError(errors.email[0]);
-        if (errors.password) setPasswordError(errors.password[0]);
-        setRegistrationError(
-          Object.values(errors).flat().join('\n')
-          || error.response.data?.message
-          || 'Please review your information and try again.'
-        );
+      if (error.response?.status === 422) {
+        const mapped = registrationServerErrors(error.response.data?.errors, fieldValues);
+        setServerErrors(mapped);
+        touchFields(...Object.keys(mapped) as HouseholdField[]);
+        const target = [1, 2, 3].find(number => stepFields[number].some(field => mapped[field]));
+        if (target) {
+          resetKeyboard(); setStep(target);
+          formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+        }
+        setRegistrationError(Object.values(mapped).map(error => error.message).join('\n')
+          || 'Please review your information and try again. Your entries have been kept.');
       } else {
-        console.error('FULL AXIOS ERROR:', error.response?.data || error);
-        const serverMsg = error.response?.data?.message
-          || (error.response?.data?.errors ? Object.values(error.response.data.errors).flat().join('\n') : null)
-          || error.message
-          || 'Something went wrong during registration.';
-
-        Alert.alert('Registration Failed', serverMsg);
+        setRegistrationError('Could not finish registration. Your entries have been kept. Check your connection and try again.');
       }
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   const handleBack = () => {
+    if (loading || submittingRef.current) return;
     resetKeyboard();
     if (step > 1) setStep(step - 1);
     else router.back();
@@ -251,6 +231,7 @@ export default function RegisterHouseholdScreen() {
       title="Create Household Account"
       subtitle="Register your home to hire kasambahay, drivers, or helpers"
       onBack={handleBack}
+      onStepChange={changeStep}
       scrollViewRef={formScrollRef}
       scrollViewProps={formScrollProps}
     >
@@ -274,7 +255,7 @@ export default function RegisterHouseholdScreen() {
           {!isGoogleLinked && (
             <>
               <InputField {...inputNavigation('firstName', 'middleName')} label="First Name" placeholder="John" keyboardType="default" icon="person" value={firstName} error={visibleError('firstName')} onBlur={() => touchFields('firstName')} onChangeText={(value) => { setFirstName(value); touchFields('firstName'); }} />
-              <InputField {...inputNavigation('middleName', 'lastName')} label="Middle Name (Optional)" placeholder="Cruz" keyboardType="default" icon="person-outline" value={middleName} onChangeText={setMiddleName} />
+              <InputField {...inputNavigation('middleName', 'lastName')} label="Middle Name (Optional)" placeholder="Cruz" keyboardType="default" icon="person-outline" value={middleName} error={visibleError('middleName')} onBlur={() => touchFields('middleName')} onChangeText={value => { setMiddleName(value); touchFields('middleName'); }} />
               <InputField {...inputNavigation('lastName', 'age')} label="Last Name" placeholder="Cruz" keyboardType="default" icon="person" value={lastName} error={visibleError('lastName')} onBlur={() => touchFields('lastName')} onChangeText={(value) => { setLastName(value); touchFields('lastName'); }} />
             </>
           )}
@@ -329,11 +310,11 @@ export default function RegisterHouseholdScreen() {
           {/* DETAILED ADDRESS FIELD (House No., Street, Landmark) */}
           <InputField
             {...inputNavigation('detailedAddress', 'phone')}
-            label="Street, Baranggay"
+            label="Street, Barangay"
             placeholder="e.g., Sitio Abada, Marfransico"
             icon="home"
             value={detailedAddress}
-            onChangeText={setDetailedAddress}
+            error={visibleError('detailedAddress')} onBlur={() => touchFields('detailedAddress')} onChangeText={value => { setDetailedAddress(value); touchFields('detailedAddress'); }}
           />
 
           <InputField {...inputNavigation('phone', handleNext)} label="Phone Number" placeholder="09123456789" keyboardType="number-pad" maxLength={11} icon="phone" value={phone} error={visibleError('phone')} onBlur={() => touchFields('phone')} onChangeText={(value) => { setPhone(value.replace(/[^0-9]/g, '').slice(0, 11)); touchFields('phone'); }} />
@@ -460,7 +441,7 @@ export default function RegisterHouseholdScreen() {
       <GenderModal
         visible={genderModalVisible}
         onClose={() => { setGenderModalVisible(false); touchFields('gender'); }}
-        onSelect={setGender}
+        onSelect={value => { setGender(value); touchFields('gender'); }}
         selectedGender={gender}
       />
 
@@ -472,6 +453,7 @@ export default function RegisterHouseholdScreen() {
           setAddress(data.address);
           setLatitude(data.latitude);
           setLongitude(data.longitude);
+          touchFields('location');
         }}
       />
       <NotificationModal

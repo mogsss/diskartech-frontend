@@ -6,7 +6,7 @@ import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState, useCallback, useRef } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -23,6 +23,7 @@ import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
 import DrawerMenuButton from '@/components/ui/DrawerMenuButton';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { useToast } from '@/hooks/useToast';
+import { employerDashboardTheme, employerDashboardTokens as tokens } from '@/constants/employerDashboardTokens';
 import { clearStorageForLogout } from '@/utils/logoutStorage';
 import { parseAccountRecord, resolveHirerAccountType, type HirerAccountType } from '@/utils/hirerAccount';
 
@@ -48,9 +49,10 @@ export default function EmployerProfileScreen() {
   const { type } = useLocalSearchParams<{ type?: string }>();
   const [accountType, setAccountType] = useState<HirerAccountType | null>(null);
   const isHousehold = accountType === 'household';
-  const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
-  const accentText = isDark ? colors.accent : colors.primary;
-  const verifiedColor = isDark ? '#6EE7B7' : '#15803D';
+  const theme = employerDashboardTheme(colors, isDark);
+  const accentSurface = theme.accentSurface;
+  const accentText = theme.actionText;
+  const verifiedColor = theme.success;
   const pendingColor = isDark ? '#FCD34D' : '#92400E';
   const pendingSurface = isDark ? '#3B321D' : '#FFFBEB';
   const verificationRoute = `/employer/verification-status?type=${isHousehold ? 'household' : 'business'}` as const;
@@ -564,9 +566,9 @@ export default function EmployerProfileScreen() {
     const statusColor = status.verdict === 'valid' ? verifiedColor : status.verdict === 'invalid' ? accentText : rawPath ? pendingColor : colors.textSecondary;
     const statusIcon: keyof typeof MaterialIcons.glyphMap = status.verdict === 'valid' ? 'check-circle-outline' : status.verdict === 'invalid' ? 'error-outline' : rawPath ? 'hourglass-empty' : 'file-upload';
     return (
-      <View key={field} className={field === 'valid_id_path' ? 'rounded-2xl border p-4' : 'rounded-2xl border p-4 mt-3'} style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
+      <View key={field} className={field === 'valid_id_path' ? 'py-3' : 'py-3 border-t mt-1'} style={{ borderColor: colors.border }}>
         <View className="flex-row items-start gap-3">
-          <View className="w-10 h-10 items-center justify-center"><MaterialIcons name={icon} size={20} color={accentText} /></View>
+          <View className="w-10 h-10 items-center justify-center"><MaterialIcons name={icon} size={22} color={theme.primary} accessible={false} /></View>
           <View className="flex-1">
             <Text className="text-sm font-semibold leading-5" style={{ color: colors.text }}>{title}</Text>
             <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }} numberOfLines={1}>{filename || 'No file uploaded'}</Text>
@@ -578,7 +580,7 @@ export default function EmployerProfileScreen() {
             <Text className="text-xs font-medium leading-5 shrink" style={{ color: statusColor }}>{rawPath ? status.label : 'Required document'}</Text>
           </View>
           <View className="flex-row items-center gap-2">
-            {rawPath && <TouchableOpacity onPress={() => handleViewDocument(field, title, rawPath)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`View ${title}`} className="w-12 h-12 rounded-xl border items-center justify-center" style={{ borderColor: colors.border }}><MaterialIcons name="visibility" size={19} color={accentText} /></TouchableOpacity>}
+            {rawPath && <TouchableOpacity onPress={() => handleViewDocument(field, title, rawPath)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`View ${title}`} className="w-12 h-12 items-center justify-center"><MaterialIcons name="visibility" size={19} color={accentText} /></TouchableOpacity>}
             {(!isVerified || !rawPath) && <TouchableOpacity onPress={() => handleUploadDocument(field, title)} disabled={uploadingDoc} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`${rawPath ? 'Replace' : 'Upload'} ${title}`} accessibilityState={{ disabled: uploadingDoc }} className="min-h-12 flex-row items-center gap-1.5 px-3" style={{ opacity: uploadingDoc ? 0.5 : 1 }}>
               <MaterialIcons name={rawPath ? 'refresh' : 'file-upload'} size={16} color={accentText} /><Text className="text-xs font-semibold" style={{ color: accentText }}>{rawPath ? 'Change' : 'Upload'}</Text>
             </TouchableOpacity>}
@@ -597,101 +599,126 @@ export default function EmployerProfileScreen() {
   );
 
   return (
-    <View style={{ backgroundColor: colors.background }} className="flex-1">
-      <SafeStatusBar />
-      <View className="w-full max-w-2xl self-center shrink-0 px-6 pt-2 pb-3 flex-row items-center gap-3">
+    <View style={{ backgroundColor: theme.background, flex: 1 }}>
+      <SafeStatusBar backgroundColor={theme.background} darkBackgroundColor={theme.background} />
+      <View style={profileStyles.header}>
         <DrawerMenuButton onPress={() => setDrawerVisible(true)} />
-        <Text className="flex-1 text-xl font-bold tracking-tight" numberOfLines={1} style={{ color: colors.text }}>{isHousehold ? 'Household profile' : 'Business profile'}</Text>
+        <Text style={{ flex: 1, fontSize: 19, lineHeight: 27, fontWeight: '700', letterSpacing: -0.3, color: theme.foreground }}>{isHousehold ? 'Household profile' : 'Business profile'}</Text>
         <AccountHeaderActions />
       </View>
-      <ScrollView className="flex-1" contentContainerClassName="w-full max-w-2xl self-center pt-2 pb-6" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}>
-        <View className="mx-6 mb-4 rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-          {!isHousehold && <View className="flex-row flex-wrap items-center justify-between gap-2 mb-3">
-            <Text className="text-[10px] font-semibold tracking-wide" style={{ color: colors.textSecondary }}>EMPLOYER ACCOUNT</Text>
-            {subscriptionPlan && <TouchableOpacity onPress={() => router.push('/employer/subscription')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`${subscriptionPlan} plan. Manage subscription`} className="min-h-11 flex-row items-center gap-1.5 rounded-xl px-3 ml-auto" style={{ backgroundColor: subscriptionPlan === 'Premium' ? pendingSurface : isDark ? '#263449' : '#F1F5F9' }}>
-              <MaterialIcons name={subscriptionPlan === 'Premium' ? 'workspace-premium' : 'layers'} size={16} color={subscriptionPlan === 'Premium' ? pendingColor : colors.textSecondary} />
-              <Text className="text-xs font-semibold" style={{ color: subscriptionPlan === 'Premium' ? pendingColor : colors.textSecondary }}>{subscriptionPlan} plan</Text>
-              <MaterialIcons name="chevron-right" size={16} color={subscriptionPlan === 'Premium' ? pendingColor : colors.textSecondary} />
-            </TouchableOpacity>}
-          </View>}
-          <View className="flex-row items-center gap-4">
-            <View className="relative">
-              <Avatar uri={avatarUri || ''} name={profileData.avatarInitials} size={72} />
-              <TouchableOpacity onPress={handlePickImage} disabled={uploadingProfilePicture || uploadingDoc} activeOpacity={0.75} hitSlop={6} accessibilityRole="button" accessibilityLabel="Change profile photo" accessibilityState={{ disabled: uploadingProfilePicture || uploadingDoc }} className="absolute bottom-0 right-0 w-9 h-9 items-center justify-center"><MaterialIcons name="camera-alt" size={20} color={accentText} /></TouchableOpacity>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={profileStyles.content} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[theme.primary]} tintColor={theme.primary} />}>
+        <View style={profileStyles.identity}>
+          <View style={[profileStyles.businessCard, { backgroundColor: theme.surface, borderColor: theme.primary }]}>
+            <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+              <Image source={require('../../../assets/images/diskartech-watermark.png')} resizeMode="contain" accessible={false}
+                style={{ position: 'absolute', width: 240, height: 240, right: -28, top: '50%', marginTop: -120, opacity: isDark ? 0.1 : 0.07, tintColor: theme.primary }} />
             </View>
-            <View className="flex-1">
-              {isHousehold && <Text className="text-[10px] font-semibold tracking-wide mb-1" style={{ color: colors.textSecondary }}>HOUSEHOLD ACCOUNT</Text>}
-              <View className="flex-row items-center gap-1.5">
-                <Text className="text-xl font-bold leading-7 tracking-tight shrink" style={{ color: colors.text }} numberOfLines={2}>{profileData.name}</Text>
-                {isVerified && <MaterialIcons name="verified" size={20} color={verifiedColor} accessibilityLabel="Verified account" />}
+            <Text style={[tokens.type.label, { color: theme.secondary, marginBottom: 16 }]}>{isHousehold ? 'Household' : 'Business'}</Text>
+
+            <View style={profileStyles.cardIdentity}>
+              <TouchableOpacity onPress={handlePickImage} disabled={uploadingProfilePicture || uploadingDoc} activeOpacity={0.75}
+                accessibilityRole="button" accessibilityLabel="Change profile photo" accessibilityState={{ disabled: uploadingProfilePicture || uploadingDoc, busy: uploadingProfilePicture }}
+                style={{ padding: 2, opacity: uploadingProfilePicture || uploadingDoc ? 0.5 : 1 }}>
+                <Avatar uri={avatarUri} name={profileData.name} size={60} borderRadius={18} fallbackBackgroundColor={theme.muted} fallbackTextColor={theme.foreground} initialsStyle={{ fontSize: 21, fontWeight: '600' }} />
+                <View pointerEvents="none" style={{ position: 'absolute', bottom: -2, right: -2, width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: theme.surface, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' }}>
+                  <MaterialIcons name="photo-camera" size={14} color={theme.onPrimary} accessible={false} />
+                </View>
+              </TouchableOpacity>
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                  <Text accessibilityRole="header" style={{ flexShrink: 1, fontSize: 20, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4, color: theme.foreground }}>{profileData.name}</Text>
+                  {isVerified && <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75}
+                    accessibilityRole="button" accessibilityLabel="View verified account status" hitSlop={{ left: 8, right: 8 }}
+                    style={{ width: 32, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+                    <MaterialIcons name="verified" size={22} color={verifiedColor} accessible={false} />
+                  </TouchableOpacity>}
+                </View>
+                {!isHousehold && !!profileData.hirerName && <Text style={[tokens.type.label, { color: theme.secondary }]}>{profileData.hirerName}</Text>}
               </View>
-              <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{profileData.email}</Text>
+            </View>
+
+            <View style={[profileStyles.cardContact, { borderTopColor: theme.border }]}>
+              <View style={profileStyles.contactLine}>
+                <MaterialIcons name="mail-outline" size={16} color={theme.primary} accessible={false} />
+                <Text style={[tokens.type.label, { flex: 1, color: theme.foreground }]}>{profileData.email}</Text>
+              </View>
+              {!!profileData.contactNumber && <View style={profileStyles.contactLine}>
+                <MaterialIcons name="phone" size={16} color={theme.primary} accessible={false} />
+                <Text style={[tokens.type.label, { flex: 1, color: theme.foreground }]}>{profileData.contactNumber}</Text>
+              </View>}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 12 }}>
+              <MaterialIcons name={displayReviewCount ? 'star' : 'star-outline'} size={16} color={pendingColor} accessible={false} />
+              <Text style={[tokens.type.label, { color: theme.secondary }]}>{displayReviewCount ? `${displayRating.toFixed(1)} (${displayReviewCount} ${displayReviewCount === 1 ? 'review' : 'reviews'})` : 'No reviews yet'}</Text>
             </View>
           </View>
-          <View className="flex-row flex-wrap items-center gap-3 mt-5 pt-4 border-t" style={{ borderColor: colors.border }}>
-            {!isVerified && <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View account verification status" className="min-h-12 flex-row items-center gap-1.5 px-3 rounded-xl" style={{ backgroundColor: verificationFill }}>
-              <MaterialIcons name={isRejected ? 'error-outline' : 'shield'} size={17} color={verificationColor} /><Text className="text-xs font-semibold" style={{ color: verificationColor }}>{isRejected ? 'Update verification' : hasDocuments ? 'Waiting for approval' : 'Verification required'}</Text><MaterialIcons name="chevron-right" size={16} color={verificationColor} />
-            </TouchableOpacity>}
-            <View className="flex-row items-center gap-1.5">
-              <MaterialIcons name={displayReviewCount > 0 ? 'star' : 'star-outline'} size={18} color={displayReviewCount > 0 ? '#F59E0B' : colors.textSecondary} />
-              {displayReviewCount > 0 ? <Text className="text-xs" style={{ color: colors.textSecondary }}><Text className="font-semibold" style={{ color: colors.text }}>{displayRating.toFixed(1)}</Text>{` (${displayReviewCount} ${displayReviewCount === 1 ? 'review' : 'reviews'})`}</Text> : <Text className="text-xs" style={{ color: colors.textSecondary }}>No reviews yet</Text>}
-            </View>
-          </View>
-        </View>
 
-        <View className="mx-6 mb-5">
-          <View className="flex-row items-center justify-between gap-3 mb-2 px-1">
-            <View className="flex-1">
-              <Text accessibilityRole="header" className="text-sm font-semibold leading-5" style={{ color: colors.text }}>Documents & verification</Text>
-              <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{isVerified ? 'Your account documents.' : 'Upload your documents to verify your account and post jobs.'}</Text>
-            </View>
-            {!isVerified && <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75} hitSlop={4} accessibilityRole="button" accessibilityLabel="View document verification status" className="w-12 h-12 items-center justify-center"><MaterialIcons name="chevron-right" size={24} color={accentText} /></TouchableOpacity>}
-          </View>
-          <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            {renderDocument('Valid ID', 'badge', uploadedDocs.valid_id_raw, uploadedDocs.valid_id_path, 'valid_id_path')}
-            {!isHousehold && renderDocument('Business Permit / Certificate', 'insert-drive-file', uploadedDocs.employer_certificate_raw, uploadedDocs.employer_certificate_path, 'certificate_path')}
-            {hasDocuments && <Text className="text-xs leading-5 mt-3" style={{ color: colors.textSecondary }}>AI checks help with review. Final account approval is by an admin.</Text>}
-            {isRejected && <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Review verification rejection" className="rounded-xl p-3 mt-1" style={{ backgroundColor: accentSurface }}>
-              <View className="flex-row items-center gap-2 mb-1"><MaterialIcons name="error-outline" size={17} color={accentText} /><Text className="flex-1 text-xs font-semibold" style={{ color: accentText }}>Verification needs an update</Text><MaterialIcons name="chevron-right" size={18} color={accentText} /></View>
-              <Text className="text-xs leading-5" style={{ color: accentText }}>{rejectionReason}</Text>
-            </TouchableOpacity>}
-          </View>
-        </View>
-
-        <View className="mx-6 mb-5">
-          <View className="flex-row items-center justify-between gap-3 mb-2 px-1">
-            <View className="flex-1"><Text accessibilityRole="header" className="text-sm font-semibold leading-5" style={{ color: colors.text }}>{isHousehold ? 'Household information' : 'Business information'}</Text><Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>Your location and contact details.</Text></View>
-            <TouchableOpacity onPress={() => router.push('/edit-profile')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Edit profile information" className="min-h-12 flex-row items-center gap-1.5 px-3"><MaterialIcons name="edit" size={16} color={accentText} /><Text className="text-xs font-semibold" style={{ color: accentText }}>Edit</Text></TouchableOpacity>
-          </View>
-          <View className="rounded-3xl border p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            {!isHousehold && <>
-              <InfoRow icon="person-outline" label="Hirer name" value={profileData.hirerName} />
-              <InfoRow icon="store" label="Business type" value={profileData.businessType} />
-            </>}
-            <InfoRow icon="location-on" label={isHousehold ? 'Home address' : 'Business location'} value={profileData.locationValue} />
-            <InfoRow icon="phone" label="Contact number" value={profileData.contactNumber} />
-            <InfoRow icon="mail-outline" label="Email address" value={profileData.email} />
-          </View>
-        </View>
-
-        {!isHousehold && <View className="mx-6 mb-5">
-          <Text accessibilityRole="header" className="text-sm font-semibold mb-2 px-1" style={{ color: colors.text }}>Subscription plans</Text>
-          <TouchableOpacity onPress={() => router.push('/employer/subscription')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Manage subscription plans" className="rounded-3xl border p-5 flex-row items-center gap-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            <View className="w-11 h-11 items-center justify-center"><MaterialIcons name="workspace-premium" size={23} color={accentText} /></View>
-            <View className="flex-1"><Text className="text-sm font-semibold" style={{ color: colors.text }}>View plans</Text><Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>View available plans and options.</Text></View>
-            <MaterialIcons name="chevron-right" size={22} color={accentText} />
+          <TouchableOpacity onPress={() => router.push('/edit-profile')} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Edit profile"
+            style={[profileStyles.editButton, { backgroundColor: theme.primary }]}>
+            <MaterialIcons name="edit" size={18} color={theme.onPrimary} accessible={false} />
+            <Text style={[tokens.type.action, { color: theme.onPrimary }]}>Edit profile</Text>
           </TouchableOpacity>
-        </View>}
+        </View>
 
-        <View className="mx-6">
-          <Text accessibilityRole="header" className="text-sm font-semibold mb-2 px-1" style={{ color: colors.text }}>Account & support</Text>
-          <View className="rounded-3xl border overflow-hidden" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            {menuItems.map((item, index) => <TouchableOpacity key={item.label} onPress={() => handleMenuPress(item.route)} activeOpacity={0.75} accessibilityRole="button" className={index === menuItems.length - 1 ? 'flex-row items-center gap-3 px-5 py-4' : 'flex-row items-center gap-3 px-5 py-4 border-b'} style={{ borderColor: colors.border }}>
-              <View className="w-10 h-10 items-center justify-center"><MaterialIcons name={item.icon as keyof typeof MaterialIcons.glyphMap} size={20} color={accentText} /></View>
-              <Text className="flex-1 text-sm font-medium" style={{ color: item.danger ? accentText : colors.text }}>{item.label}</Text>
-              <MaterialIcons name="chevron-right" size={20} color={accentText} />
-            </TouchableOpacity>)}
+        {!isVerified && <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View account verification status"
+          style={[profileStyles.verification, { backgroundColor: verificationFill }]}>
+          <MaterialIcons name={isRejected ? 'error-outline' : 'shield'} size={23} color={verificationColor} accessible={false} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[tokens.type.action, { color: verificationColor }]}>{isRejected ? 'Update verification' : hasDocuments ? 'Waiting for approval' : 'Verification required'}</Text>
+            <Text style={[tokens.type.label, { color: theme.secondary }]}>{isRejected ? rejectionReason : 'View your documents and account verification status.'}</Text>
           </View>
+          <MaterialIcons name="chevron-right" size={22} color={verificationColor} accessible={false} />
+        </TouchableOpacity>}
+
+        <View style={[profileStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <View style={profileStyles.sectionHeader}>
+            <MaterialIcons name={isHousehold ? 'home-work' : 'business'} size={22} color={theme.primary} accessible={false} />
+            <Text accessibilityRole="header" style={[tokens.type.section, { flex: 1, color: theme.foreground }]}>{isHousehold ? 'Household information' : 'Business information'}</Text>
+          </View>
+          {!isHousehold && <>
+            <InfoRow icon="person-outline" label="Hirer name" value={profileData.hirerName} />
+            <InfoRow icon="storefront" label="Business type" value={profileData.businessType} />
+          </>}
+          <InfoRow icon="location-on" label={isHousehold ? 'Home address' : 'Business location'} value={profileData.locationValue} />
+          <InfoRow icon="phone" label="Contact number" value={profileData.contactNumber} />
+          <InfoRow icon="mail-outline" label="Email address" value={profileData.email} />
+        </View>
+
+        <View style={[profileStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <View style={profileStyles.sectionHeader}>
+            <MaterialIcons name="folder-open" size={22} color={theme.primary} accessible={false} />
+            <Text accessibilityRole="header" style={[tokens.type.section, { flex: 1, color: theme.foreground }]}>Documents & verification</Text>
+            <TouchableOpacity onPress={() => router.push(verificationRoute)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="View document verification status" style={profileStyles.iconButton}>
+              <MaterialIcons name="chevron-right" size={22} color={theme.primary} accessible={false} />
+            </TouchableOpacity>
+          </View>
+          {renderDocument('Valid ID', 'badge', uploadedDocs.valid_id_raw, uploadedDocs.valid_id_path, 'valid_id_path')}
+          {!isHousehold && renderDocument('Business Permit / Certificate', 'insert-drive-file', uploadedDocs.employer_certificate_raw, uploadedDocs.employer_certificate_path, 'certificate_path')}
+          {hasDocuments && <Text style={[tokens.type.label, { marginTop: 8, color: theme.secondary }]}>AI checks help with review. Final account approval is by an admin.</Text>}
+        </View>
+
+        {!isHousehold && <TouchableOpacity onPress={() => router.push('/employer/subscription')} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Manage subscription plans"
+          style={[profileStyles.card, profileStyles.planRow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <MaterialIcons name={subscriptionPlan === 'Premium' ? 'workspace-premium' : 'layers'} size={24} color={theme.primary} accessible={false} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text accessibilityRole="header" style={[tokens.type.section, { color: theme.foreground }]}>{subscriptionPlan ? `${subscriptionPlan} plan` : 'Subscription plans'}</Text>
+            <Text style={[tokens.type.label, { color: theme.secondary }]}>View your plan and available options.</Text>
+          </View>
+          <MaterialIcons name="chevron-right" size={22} color={theme.primary} accessible={false} />
+        </TouchableOpacity>}
+
+        <View style={[profileStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <View style={profileStyles.sectionHeader}>
+            <MaterialIcons name="settings" size={22} color={theme.primary} accessible={false} />
+            <Text accessibilityRole="header" style={[tokens.type.section, { color: theme.foreground }]}>Account & support</Text>
+          </View>
+          {menuItems.map((item, index) => <TouchableOpacity key={item.label} onPress={() => handleMenuPress(item.route)} activeOpacity={0.75}
+            accessibilityRole="button" accessibilityLabel={item.label} style={[profileStyles.menuRow, index > 0 ? { borderTopWidth: 1, borderTopColor: theme.border } : undefined]}>
+            <MaterialIcons name={item.icon as keyof typeof MaterialIcons.glyphMap} size={22} color={theme.primary} accessible={false} />
+            <Text style={[tokens.type.body, { flex: 1, fontWeight: '500', color: item.danger ? theme.actionText : theme.foreground }]}>{item.label}</Text>
+            <MaterialIcons name="chevron-right" size={20} color={theme.primary} accessible={false} />
+          </TouchableOpacity>)}
         </View>
         <EmployerTabBarSpacer />
       </ScrollView>
@@ -766,14 +793,30 @@ export default function EmployerProfileScreen() {
 }
 
 function InfoRow({ icon, label, value }: { icon: keyof typeof MaterialIcons.glyphMap; label: string; value: string }) {
-  const { colors } = useDarkMode();
-  return (
-    <View className="flex-row items-start gap-3 py-3">
-      <View className="w-9 h-9 items-center justify-center"><MaterialIcons name={icon} size={18} color={colors.accent} /></View>
-      <View className="flex-1">
-        <Text className="text-[11px]" style={{ color: colors.textSecondary }}>{label}</Text>
-        <Text className="text-sm font-medium leading-5 mt-1" style={{ color: colors.text }}>{value || 'Not provided'}</Text>
-      </View>
+  const { colors, isDark } = useDarkMode();
+  const theme = employerDashboardTheme(colors, isDark);
+  return <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12 }}>
+    <MaterialIcons name={icon} size={20} color={theme.primary} accessible={false} style={{ marginTop: 3 }} />
+    <View style={{ flex: 1, gap: 4 }}>
+      <Text style={[tokens.type.label, { color: theme.secondary }]}>{label}</Text>
+      <Text style={[tokens.type.body, { color: theme.foreground }]}>{value || 'Not provided'}</Text>
     </View>
-  );
+  </View>;
 }
+
+const profileStyles = StyleSheet.create({
+  header: { width: '100%', maxWidth: tokens.contentWidth, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  content: { width: '100%', maxWidth: tokens.contentWidth, alignSelf: 'center', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16 },
+  identity: { gap: 12, marginBottom: 24 },
+  businessCard: { borderWidth: 1.5, borderRadius: 22, borderCurve: 'continuous', padding: 16, overflow: 'hidden' },
+  cardIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardContact: { borderTopWidth: 1, paddingTop: 12, marginTop: 16, gap: 8 },
+  contactLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  editButton: { minHeight: 50, padding: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  verification: { padding: 16, marginBottom: 16, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  card: { padding: 16, borderRadius: 20, borderWidth: 1, marginBottom: 16 },
+  sectionHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  planRow: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  menuRow: { minHeight: 56, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+});

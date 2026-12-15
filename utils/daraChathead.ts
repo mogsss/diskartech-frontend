@@ -3,6 +3,13 @@ export const DARA_COLOR = '#DC2626';
 export const DARA_IDLE_MS = 5000;
 export const DARA_IDLE_OPACITY = 0.4;
 
+export function daraApplicationContext(pathname: string, value: unknown): number | undefined {
+  if (!['/students/application-details', '/employer/applicant-details'].includes(pathname)) return undefined;
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return undefined;
+  const id = Number(value);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
 export type DaraPoint = { x: number; y: number };
 export type DaraBounds = { left: number; right: number; top: number; bottom: number };
 

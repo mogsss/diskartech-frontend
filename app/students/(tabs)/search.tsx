@@ -1,7 +1,8 @@
 import { startApplicationRefresh } from '@/utils/applicationRefresh';
-import HomeJobCard from '@/components/student/HomeJobCard';
+import HomeJobCard from '@/components/student/HomeOpportunityCard';
 import StudentTabBarSpacer from '@/components/student/StudentTabBarSpacer';
-import SearchBar from '@/components/ui/SearchBar';
+import StudentHeaderActions from '@/components/student/StudentHeaderActions';
+import { Colors } from '@/constants/colors';
 import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { router, useFocusEffect } from 'expo-router';
@@ -17,6 +18,8 @@ import {
   Keyboard,
   Modal,
   Pressable,
+  TextInput,
+  StyleSheet,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -48,6 +51,7 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<any>>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [bookmarkErrorVisible, setBookmarkErrorVisible] = useState(false);
@@ -273,7 +277,7 @@ export default function SearchScreen() {
 
   const { colors, isDark } = useDarkMode();
   const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
-  const accentText = isDark ? colors.accent : colors.primary;
+  const accentText = Colors.primary;
   const categories = useMemo(() => {
     const options = [...defaultCategories, ...allJobs.map((job) => job.category).filter(Boolean)];
     const unique = new Map<string, string>();
@@ -297,196 +301,234 @@ export default function SearchScreen() {
     setSelectedSchedule(null);
   };
 
+
+  const openFilters = () => { Keyboard.dismiss(); setShowFilters(true); };
+  const scrollToResults = () => listRef.current?.scrollToOffset({ offset: 0, animated: true });
+
   const renderFilterGroup = (
-    title: string,
-    icon: keyof typeof MaterialIcons.glyphMap,
-    options: string[],
-    selected: string | null,
-    select: (value: string | null) => void,
-  ) => (
-    <View className="mb-4">
-      <View className="flex-row items-center gap-2 mb-2">
-        <MaterialIcons name={icon} size={16} color={colors.textSecondary} />
-        <Text className="text-sm font-semibold" style={{ color: colors.text }}>{title}</Text>
-      </View>
-      <View className="flex-row flex-wrap gap-2">
-        {options.map((option) => {
-          const isSelected = selected === option;
-          return (
-            <TouchableOpacity key={option} accessibilityRole="button" accessibilityState={{ selected: isSelected }} onPress={() => select(isSelected ? null : option)} activeOpacity={0.75} className="flex-row items-center gap-1.5 min-h-12 px-3 py-2 rounded-xl border" style={{ backgroundColor: isSelected ? accentSurface : colors.surface, borderColor: isSelected ? colors.primary : colors.border }}>
-              {isSelected && <MaterialIcons name="check" size={14} color={accentText} />}
-              <Text className="text-xs font-medium" style={{ color: isSelected ? accentText : colors.textSecondary }}>{option}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+    title: string, icon: keyof typeof MaterialIcons.glyphMap, options: string[],
+    selected: string | null, select: (value: string | null) => void, helper?: string,
+  ) => <View style={styles.filterGroup}>
+    <View style={styles.groupHeading}>
+      <MaterialIcons name={icon} size={21} color={Colors.primary} accessible={false} />
+      <Text style={[styles.groupTitle, { color: colors.text }]}>{title}</Text>
     </View>
-  );
-
-  const renderListHeader = () => (
-    <View>
-      {!showFilters && activeFilters.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-6 gap-2 pt-3" keyboardShouldPersistTaps="handled">
-          {activeFilters.map((filter) => (
-            <TouchableOpacity key={filter.label} onPress={filter.clear} accessibilityRole="button" accessibilityLabel={`Remove ${filter.label} filter`} activeOpacity={0.75} className="flex-row items-center gap-2 min-h-10 px-3 py-2 rounded-lg" style={{ backgroundColor: accentSurface }}>
-              <Text className="text-xs font-medium" style={{ color: accentText }}>{filter.label}</Text>
-              <MaterialIcons name="close" size={14} color={accentText} />
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      )}
-
-      <View className="px-6 pt-5 pb-4">
-        <View className="flex-row items-center justify-between gap-3">
-          <Text className="text-lg font-bold shrink" style={{ color: colors.text }}>{searchQuery.trim() ? 'Search results' : 'Available opportunities'}</Text>
-          {!showFilters && activeFilters.length > 0 && (
-            <TouchableOpacity onPress={resetFilters} accessibilityRole="button" activeOpacity={0.75} className="min-h-10 justify-center">
-              <Text className="text-xs font-semibold" style={{ color: accentText }}>Clear filters</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-        {!loading && <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>{filteredJobs.length} {filteredJobs.length === 1 ? 'job' : 'jobs'} found{searchQuery.trim() ? ` for "${searchQuery.trim()}"` : ''}</Text>}
-        {isShowingClosest && !loading && (
-          <View className="flex-row items-start gap-2 rounded-xl p-3 mt-3" style={{ backgroundColor: isDark ? '#422F16' : '#FFFBEB' }}>
-            <MaterialIcons name="search" size={18} color={isDark ? '#FCD34D' : '#B45309'} />
-            <Text className="flex-1 text-xs leading-5" style={{ color: isDark ? '#FCD34D' : '#92400E' }}>No exact match. These are the closest opportunities to your search.</Text>
-          </View>
-        )}
-        {loadError && allJobs.length > 0 && (
-          <TouchableOpacity onPress={onRefresh} activeOpacity={0.75} accessibilityRole="button" className="flex-row items-center gap-2 rounded-xl p-3 mt-3" style={{ backgroundColor: accentSurface }}>
-            <MaterialIcons name="refresh" size={18} color={accentText} />
-            <Text className="flex-1 text-xs leading-5" style={{ color: accentText }}>Could not refresh all job details. Tap to retry.</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+    {!!helper && <Text style={[styles.helper, { color: colors.textSecondary }]}>{helper}</Text>}
+    <View style={styles.options}>
+      {options.map(option => {
+        const selectedOption = selected === option;
+        return <TouchableOpacity key={option} accessibilityRole="button"
+          accessibilityLabel={`${title}: ${option}`} accessibilityState={{ selected: selectedOption }}
+          onPress={() => select(selectedOption ? null : option)} activeOpacity={0.75}
+          style={[styles.option, { backgroundColor: selectedOption ? Colors.primary : colors.background, borderColor: selectedOption ? Colors.primary : colors.border }]}>
+          {selectedOption && <MaterialIcons name="check" size={16} color="#FFFFFF" accessible={false} />}
+          <Text style={[styles.optionText, { color: selectedOption ? '#FFFFFF' : colors.textSecondary }]}>{option}</Text>
+        </TouchableOpacity>;
+      })}
     </View>
-  );
+  </View>;
 
-  const renderEmptyState = () => (
-    <View className="mx-6 border rounded-3xl px-6 py-8 items-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-      {loading ? <ActivityIndicator size="large" color={colors.primary} /> : (
-        <View className="w-16 h-16 rounded-3xl items-center justify-center" style={{ backgroundColor: accentSurface }}>
-          <MaterialIcons name={loadError ? 'wifi-off' : 'search-off'} size={30} color={accentText} />
-        </View>
-      )}
-      <Text className="text-lg font-bold text-center mt-4" style={{ color: colors.text }}>{loading ? 'Finding opportunities' : loadError ? 'Unable to load jobs' : 'No matching opportunities'}</Text>
-      <Text className="text-sm leading-6 text-center mt-2" style={{ color: colors.textSecondary }}>{loading ? 'Your search results will appear here shortly.' : loadError ? 'Check your connection and try again.' : 'Try a different keyword or clear your filters to explore more jobs.'}</Text>
-      {!loading && (
-        <TouchableOpacity onPress={() => { if (loadError) onRefresh(); else { setSearchQuery(''); resetFilters(); } }} activeOpacity={0.8} accessibilityRole="button" className="min-h-12 flex-row items-center gap-2 px-4 rounded-xl mt-5" style={{ backgroundColor: accentSurface }}>
-          <Text className="text-sm font-semibold" style={{ color: accentText }}>{loadError ? 'Try again' : 'Clear search & filters'}</Text>
-          <MaterialIcons name={loadError ? 'refresh' : 'arrow-forward'} size={16} color={accentText} />
-        </TouchableOpacity>
-      )}
+  const renderListHeader = () => <View style={styles.resultsHeader}>
+    {activeFilters.length > 0 && <View style={styles.activeFilters}>
+      {activeFilters.map(filter => <TouchableOpacity key={filter.label} onPress={filter.clear}
+        accessibilityRole="button" accessibilityLabel={`Remove ${filter.label} filter`} activeOpacity={0.75}
+        style={[styles.activeChip, { backgroundColor: accentSurface, borderColor: Colors.primary + '40' }]}>
+        <Text style={[styles.optionText, { color: accentText }]}>{filter.label}</Text>
+        <MaterialIcons name="close" size={15} color={accentText} accessible={false} />
+      </TouchableOpacity>)}
+      <TouchableOpacity onPress={resetFilters} accessibilityRole="button" accessibilityLabel="Clear active filters" style={styles.clear}>
+        <Text style={[styles.actionText, { color: accentText }]}>Clear all</Text>
+      </TouchableOpacity>
+    </View>}
+    <View style={styles.resultHeading}>
+      <Text style={[styles.resultsTitle, { color: colors.text }]}>{isShowingClosest ? 'Closest matches' : searchQuery.trim() ? 'Search results' : 'Explore jobs'}</Text>
+      {!loading && <Text style={[styles.resultCount, { color: colors.textSecondary }]}>{filteredJobs.length} {filteredJobs.length === 1 ? 'job' : 'jobs'}</Text>}
     </View>
-  );
+    {isShowingClosest && !loading && <View style={[styles.notice, { backgroundColor: isDark ? '#422F16' : '#FFFBEB' }]}>
+      <MaterialIcons name="search" size={18} color={isDark ? '#FCD34D' : '#92400E'} accessible={false} />
+      <Text style={[styles.noticeText, { color: isDark ? '#FCD34D' : '#92400E' }]}>No exact match. Try these related opportunities.</Text>
+    </View>}
+    {loadError && allJobs.length > 0 && <TouchableOpacity onPress={onRefresh} activeOpacity={0.75} accessibilityRole="button"
+      accessibilityLabel="Retry refreshing jobs" style={[styles.notice, { backgroundColor: accentSurface }]}>
+      <MaterialIcons name="refresh" size={20} color={accentText} accessible={false} />
+      <Text style={[styles.noticeText, { color: accentText }]}>Could not refresh jobs. Tap to try again.</Text>
+    </TouchableOpacity>}
+  </View>;
+
+  const renderEmptyState = () => <View style={styles.empty}>
+    {loading ? <ActivityIndicator size="small" color={Colors.primary} /> : <View style={[styles.emptyIcon, { backgroundColor: accentSurface }]}>
+      <MaterialIcons name={loadError ? 'wifi-off' : 'work-outline'} size={34} color={accentText} accessible={false} />
+    </View>}
+    <Text style={[styles.emptyTitle, { color: colors.text }]}>{loading ? 'Finding your next role' : loadError ? 'Could not load jobs' : 'No jobs found'}</Text>
+    <Text style={[styles.emptyMessage, { color: colors.textSecondary }]}>{loading ? 'Getting the latest opportunities...' : loadError ? 'Check your connection, then try again.' : 'Try another job title or skill, or widen your filters.'}</Text>
+    {!loading && <TouchableOpacity onPress={() => { if (loadError) void onRefresh(); else { setSearchQuery(''); resetFilters(); } }}
+      activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={loadError ? 'Try again' : 'Reset search'} style={[styles.emptyButton, { backgroundColor: Colors.primary }]}>
+      <Text style={styles.buttonText}>{loadError ? 'Try again' : 'Reset search'}</Text>
+      <MaterialIcons name={loadError ? 'refresh' : 'arrow-forward'} size={18} color="#FFFFFF" accessible={false} />
+    </TouchableOpacity>}
+  </View>;
 
   const renderJob = ({ item: job }: { item: any }) => {
     const owner = job.household || job.employer;
-    const rawAvatar = owner?.avatar || '';
     const salary = Number(job.salary);
-    return (
-      <View className="px-6">
-        <HomeJobCard
-          job={{
-            jobTitle: job.title,
-            companyName: owner?.household_name || owner?.employer_name || 'Employer',
-            companyLogo: resolveMediaUrl(rawAvatar) ?? '',
-            salary: Number.isFinite(salary) ? `₱${salary.toLocaleString('en-PH')}` : `₱${job.salary}`,
-            salary_type: job.salary_type,
-            location: owner?.location || 'Pinamalayan',
-            distance: formatDistance(job.distance),
-            schedule: getCleanSchedule(job),
-            category: job.category || 'General',
-            requirements: parseJsonField(job.requirements),
-            skills: parseJsonField(job.skills),
-            bookmarked: savedJobs.some((saved) => saved.id?.toString() === job.id?.toString()),
-            isApplied: appliedJobIds.has(String(job.id)),
-            verified: owner?.isVerified === true || owner?.isVerified === 1,
-            applicants: job.applications_count ?? 0,
-          }}
-          onPress={() => router.push(`/students/job-details?id=${job.id}`)}
-          onBookmark={() => handleToggleBookmark(job.id.toString())}
-        />
-      </View>
-    );
+    return <View style={styles.job}>
+      <HomeJobCard job={{
+        jobTitle: job.title,
+        companyName: owner?.household_name || owner?.employer_name || 'Employer',
+        companyLogo: resolveMediaUrl(owner?.avatar) ?? '',
+        salary: Number.isFinite(salary) ? `₱${salary.toLocaleString('en-PH')}` : `₱${job.salary}`,
+        salary_type: job.salary_type,
+        location: owner?.location || 'Pinamalayan', distance: formatDistance(job.distance),
+        schedule: getCleanSchedule(job), category: job.category || 'General',
+        requirements: parseJsonField(job.requirements), skills: parseJsonField(job.skills),
+        bookmarked: savedJobs.some(saved => String(saved.id) === String(job.id)),
+        isApplied: appliedJobIds.has(String(job.id)),
+        verified: owner?.isVerified === true || owner?.isVerified === 1,
+        applicants: job.applications_count ?? 0,
+      }} onPress={() => router.push(`/students/job-details?id=${job.id}`)}
+        onBookmark={() => handleToggleBookmark(String(job.id))} />
+    </View>;
   };
 
-  return (
-    <View className="flex-1" style={{ backgroundColor: colors.background }}>
-      <SafeStatusBar />
-      <View className="w-full max-w-2xl self-center shrink-0 px-6 pt-2 pb-3">
-        <View className="flex-row items-center gap-3">
-          <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" className="w-12 h-12 items-center justify-center">
-            <MaterialIcons name="menu" size={23} color={colors.text} />
-          </TouchableOpacity>
-          <View className="flex-1">
-            <Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }}>Search jobs</Text>
-            <Text className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>Find your next opportunity</Text>
-          </View>
-          <TouchableOpacity onPress={() => { Keyboard.dismiss(); setShowFilters(true); }} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open search filters" accessibilityState={{ expanded: showFilters }} className="w-12 h-12 border rounded-2xl items-center justify-center" style={{ backgroundColor: showFilters || activeFilters.length ? accentSurface : colors.surface, borderColor: showFilters ? colors.primary : colors.border }}>
-            <MaterialIcons name="tune" size={23} color={showFilters || activeFilters.length ? accentText : colors.text} />
-            {activeFilters.length > 0 && <View className="absolute top-1 right-1 min-w-4 h-4 rounded-full items-center justify-center" style={{ backgroundColor: colors.primary }}><Text className="text-xs font-semibold text-white">{activeFilters.length}</Text></View>}
-          </TouchableOpacity>
-        </View>
-        <View className="mt-3"><SearchBar placeholder="Search jobs, skills or employers" value={searchQuery} onChangeText={setSearchQuery} onSearch={() => setShowFilters(false)} /></View>
-        <Text className="text-xs font-medium mt-3 mb-2" style={{ color: colors.textSecondary }}>Browse by category</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 pb-1" keyboardShouldPersistTaps="handled">
-          {categories.map((category) => {
-            const selected = category === 'All' ? !selectedCategory : selectedCategory?.toLowerCase() === category.toLowerCase();
-            return (
-              <TouchableOpacity key={category} onPress={() => { setSelectedCategory(category === 'All' ? null : category); listRef.current?.scrollToOffset({ offset: 0, animated: true }); }} activeOpacity={0.75} accessibilityRole="button" accessibilityState={{ selected }} className="min-h-12 px-4 py-2.5 rounded-xl border justify-center" style={{ backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }}>
-                <Text className="text-xs font-semibold" style={{ color: selected ? '#FFFFFF' : colors.textSecondary }}>{category}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+  return <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <SafeStatusBar />
+    <View style={styles.header}>
+      <View style={styles.headerRow}>
+        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" style={styles.iconButton}>
+          <MaterialIcons name="menu" size={22} color={colors.text} accessible={false} />
+        </TouchableOpacity>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Search jobs</Text>
+        <StudentHeaderActions />
       </View>
-      <FlatList
-        ref={listRef}
-        className="flex-1"
-        data={loading ? [] : filteredJobs}
-        keyExtractor={(job) => job.id.toString()}
-        renderItem={renderJob}
-        ListHeaderComponent={renderListHeader()}
-        ListEmptyComponent={renderEmptyState()}
-        ListFooterComponent={StudentTabBarSpacer}
-        contentContainerClassName="pb-6 w-full max-w-2xl self-center"
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
-      />
-      <Modal transparent visible={showFilters} animationType="slide" onRequestClose={() => setShowFilters(false)}>
-        <View className="flex-1 justify-end" style={{ paddingTop: insets.top, backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close search filters" onPress={() => setShowFilters(false)} className="absolute inset-0" />
-          <View accessibilityViewIsModal className="w-full max-w-2xl self-center rounded-t-3xl border overflow-hidden" style={{ backgroundColor: colors.surface, borderColor: colors.border, maxHeight: '85%', paddingBottom: Math.max(insets.bottom, 16) }}>
-            <View className="shrink-0 px-6 pt-5 pb-4">
-              <View className="flex-row items-center justify-between gap-3">
-                <Text accessibilityRole="header" className="text-xl font-bold shrink" style={{ color: colors.text }}>Refine your search</Text>
-                <TouchableOpacity onPress={() => setShowFilters(false)} accessibilityRole="button" accessibilityLabel="Close search filters" activeOpacity={0.75} className="w-10 h-10 rounded-xl items-center justify-center" style={{ backgroundColor: accentSurface }}>
-                  <MaterialIcons name="close" size={20} color={accentText} />
-                </TouchableOpacity>
-              </View>
-              <Text className="text-xs leading-5 mt-1" style={{ color: colors.textSecondary }}>Choose the rate, distance and schedule that work for you.</Text>
-            </View>
-            <ScrollView className="grow-0 shrink" contentContainerClassName="px-6 pt-1 pb-2" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              {renderFilterGroup('Daily rate', 'payments', salaryFilters, selectedSalary, setSelectedSalary)}
-              {renderFilterGroup('Distance', 'near-me', distanceFilters, selectedDistance, setSelectedDistance)}
-              {renderFilterGroup('Work schedule', 'schedule', scheduleFilters, selectedSchedule, setSelectedSchedule)}
-            </ScrollView>
-            <View className="shrink-0 flex-row items-center gap-3 px-6 pt-4 border-t" style={{ borderColor: colors.border }}>
-              <TouchableOpacity onPress={resetFilters} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Clear all filters" className="min-h-12 px-4 rounded-xl border items-center justify-center" style={{ borderColor: colors.border }}>
-                <Text className="text-sm font-semibold" style={{ color: colors.textSecondary }}>Clear filters</Text>
+      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Find work that fits your student life.</Text>
+      <View style={styles.searchRow}>
+        <View style={[styles.inputContainer, { backgroundColor: colors.surface, borderColor: searchFocused ? Colors.primary : colors.border }]}>
+          <MaterialIcons name="search" size={22} color={colors.textSecondary} accessible={false} />
+          <TextInput accessibilityLabel="Search jobs, skills or employers" placeholder="Job title, skill or employer"
+            value={searchQuery} onChangeText={setSearchQuery} placeholderTextColor={colors.textSecondary}
+            autoCapitalize="none" autoCorrect={false} returnKeyType="search"
+            onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)}
+            onSubmitEditing={() => { Keyboard.dismiss(); scrollToResults(); }}
+            style={[styles.input, { color: colors.text }]} />
+          {!!searchQuery && <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" style={styles.iconButton}>
+            <MaterialIcons name="close" size={19} color={colors.textSecondary} accessible={false} />
+          </TouchableOpacity>}
+        </View>
+        <TouchableOpacity onPress={openFilters} activeOpacity={0.8} accessibilityRole="button"
+          accessibilityLabel={`Open search filters${activeFilters.length ? `, ${activeFilters.length} active` : ''}`}
+          accessibilityState={{ expanded: showFilters }} style={[styles.filterButton, { backgroundColor: Colors.primary }]}>
+          <MaterialIcons name="tune" size={23} color="#FFFFFF" accessible={false} />
+          {activeFilters.length > 0 && <View style={[styles.filterCount, { backgroundColor: colors.surface, borderColor: Colors.primary }]}>
+            <Text style={[styles.filterCountText, { color: colors.text }]}>{activeFilters.length}</Text>
+          </View>}
+        </TouchableOpacity>
+      </View>
+    </View>
+    <View style={[styles.categories, { borderBottomColor: colors.border }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.categoryContent}>
+        {categories.map(category => {
+          const selected = category === 'All' ? !selectedCategory : selectedCategory?.toLowerCase() === category.toLowerCase();
+          return <TouchableOpacity key={category} onPress={() => { setSelectedCategory(category === 'All' ? null : category); scrollToResults(); }}
+            activeOpacity={0.75} accessibilityRole="tab" accessibilityLabel={category === 'All' ? 'All jobs' : category}
+            accessibilityState={{ selected }} style={[styles.category, { borderBottomColor: selected ? Colors.primary : 'transparent' }]}>
+            <Text style={[styles.categoryText, { color: selected ? colors.text : colors.textSecondary, fontWeight: selected ? '700' : '500' }]}>{category === 'All' ? 'All jobs' : category}</Text>
+          </TouchableOpacity>;
+        })}
+      </ScrollView>
+    </View>
+    <FlatList ref={listRef} style={styles.screen} data={loading ? [] : filteredJobs}
+      keyExtractor={job => String(job.id)} renderItem={renderJob}
+      ListHeaderComponent={renderListHeader()} ListEmptyComponent={renderEmptyState()} ListFooterComponent={StudentTabBarSpacer}
+      contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} tintColor={Colors.primary} />} />
+
+    <Modal transparent visible={showFilters} animationType="slide" onRequestClose={() => setShowFilters(false)}>
+      <View style={[styles.modal, { paddingTop: insets.top }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss search filters" onPress={() => setShowFilters(false)} style={StyleSheet.absoluteFill} />
+        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <View style={[styles.sheetHeader, { borderBottomColor: colors.border }]}>
+            <View style={styles.headerRow}>
+              <Text accessibilityRole="header" style={[styles.sheetTitle, { color: colors.text }]}>Search filters</Text>
+              <TouchableOpacity onPress={resetFilters} accessibilityRole="button" accessibilityLabel="Clear all filters" style={styles.clear}>
+                <Text style={[styles.actionText, { color: accentText }]}>Reset</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => { setShowFilters(false); listRef.current?.scrollToOffset({ offset: 0, animated: true }); }} activeOpacity={0.8} accessibilityRole="button" className="flex-1 min-h-12 px-3 rounded-xl items-center justify-center" style={{ backgroundColor: colors.primary }}>
-                <Text className="text-sm font-semibold text-white">Show results</Text>
+              <TouchableOpacity onPress={() => setShowFilters(false)} accessibilityRole="button" accessibilityLabel="Close search filters" style={styles.iconButton}>
+                <MaterialIcons name="close" size={22} color={colors.text} accessible={false} />
               </TouchableOpacity>
             </View>
+            <Text style={[styles.helper, { color: colors.textSecondary }]}>Choose what works for your day.</Text>
+          </View>
+          <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {renderFilterGroup('Daily pay', 'payments', salaryFilters, selectedSalary, setSelectedSalary, 'Daily rates only. Hourly roles stay separate.')}
+            {renderFilterGroup('Distance', 'near-me', distanceFilters, selectedDistance, setSelectedDistance)}
+            {renderFilterGroup('Schedule', 'schedule', scheduleFilters, selectedSchedule, setSelectedSchedule)}
+          </ScrollView>
+          <View style={[styles.sheetFooter, { borderTopColor: colors.border }]}>
+            <Text style={[styles.helper, { color: colors.textSecondary }]}>{activeFilters.length ? `${activeFilters.length} active ${activeFilters.length === 1 ? 'filter' : 'filters'}` : 'All opportunities'}</Text>
+            <TouchableOpacity onPress={() => { setShowFilters(false); scrollToResults(); }} activeOpacity={0.8} accessibilityRole="button"
+              accessibilityLabel={loading ? 'Show results' : `Show ${filteredJobs.length} ${filteredJobs.length === 1 ? 'job' : 'jobs'}`}
+              style={[styles.apply, { backgroundColor: Colors.primary }]}>
+              <Text style={styles.buttonText}>{loading ? 'Show results' : `Show ${filteredJobs.length} ${filteredJobs.length === 1 ? 'job' : 'jobs'}`}</Text>
+              <MaterialIcons name="arrow-forward" size={18} color="#FFFFFF" accessible={false} />
+            </TouchableOpacity>
           </View>
         </View>
-      </Modal>
-      <SideDrawerMenu visible={isDrawerVisible} onClose={() => setDrawerVisible(false)} user={{ name: studentProfile.name, role: 'student', avatarUri: studentProfile.avatarUri, avatarInitials: studentProfile.avatarInitials, isVerified: studentProfile.isVerified, rejectionReason: studentProfile.rejectionReason }} />
-      <NotificationModal visible={bookmarkErrorVisible} title="Could not update saved jobs" message="Please try again in a moment." iconName="bookmark-border" onPrimaryPress={() => setBookmarkErrorVisible(false)} />
-    </View>
-  );
+      </View>
+    </Modal>
+    <SideDrawerMenu visible={isDrawerVisible} onClose={() => setDrawerVisible(false)} user={{ name: studentProfile.name, role: 'student', avatarUri: studentProfile.avatarUri, avatarInitials: studentProfile.avatarInitials, isVerified: studentProfile.isVerified, rejectionReason: studentProfile.rejectionReason }} />
+    <NotificationModal visible={bookmarkErrorVisible} title="Could not update saved jobs" message="Please try again in a moment." iconName="bookmark-border" onPrimaryPress={() => setBookmarkErrorVisible(false)} />
+  </View>;
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: { width: '100%', maxWidth: 672, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  iconButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, fontSize: 23, fontWeight: '700', letterSpacing: -0.6 },
+  subtitle: { fontSize: 13, lineHeight: 20, marginLeft: 4, marginTop: 10, marginBottom: 14 },
+  searchRow: { flexDirection: 'row', gap: 10 },
+  inputContainer: { flex: 1, minWidth: 0, minHeight: 52, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingLeft: 13 },
+  input: { flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 9, fontSize: 14 },
+  filterButton: { width: 52, minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  filterCount: { position: 'absolute', right: -3, top: -5, minWidth: 20, height: 20, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  filterCountText: { fontSize: 11, fontWeight: '700' },
+  categories: { width: '100%', maxWidth: 672, alignSelf: 'center', borderBottomWidth: 1 },
+  categoryContent: { paddingHorizontal: 20, gap: 24 },
+  category: { minHeight: 46, justifyContent: 'center', borderBottomWidth: 3, paddingBottom: 10, paddingTop: 5 },
+  categoryText: { fontSize: 13, lineHeight: 20 },
+  list: { width: '100%', maxWidth: 672, alignSelf: 'center', paddingBottom: 24 },
+  resultsHeader: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 14 },
+  resultHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  resultsTitle: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  resultCount: { fontSize: 12, lineHeight: 18 },
+  activeFilters: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 },
+  activeChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10 },
+  clear: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
+  actionText: { fontSize: 12, fontWeight: '600' },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, marginTop: 12, minHeight: 44 },
+  noticeText: { flex: 1, fontSize: 12, lineHeight: 19 },
+  empty: { alignItems: 'center', paddingHorizontal: 36, paddingTop: 40, paddingBottom: 40 },
+  emptyIcon: { width: 80, height: 80, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
+  emptyTitle: { fontSize: 19, lineHeight: 27, fontWeight: '700', textAlign: 'center', marginTop: 18 },
+  emptyMessage: { fontSize: 13, lineHeight: 21, textAlign: 'center', marginTop: 8 },
+  emptyButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 20, borderRadius: 12, marginTop: 22 },
+  buttonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  job: { paddingHorizontal: 16 },
+  modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(3, 7, 18, 0.6)' },
+  sheet: { width: '100%', maxWidth: 672, alignSelf: 'center', maxHeight: '90%', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, overflow: 'hidden' },
+  sheetHeader: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, borderBottomWidth: 1 },
+  sheetTitle: { flex: 1, fontSize: 20, fontWeight: '700', letterSpacing: -0.4 },
+  helper: { fontSize: 12, lineHeight: 19 },
+  sheetScroll: { flexGrow: 0, flexShrink: 1 },
+  sheetContent: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4 },
+  filterGroup: { marginBottom: 24 },
+  groupHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  groupTitle: { fontSize: 14, lineHeight: 21, fontWeight: '600' },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  option: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderRadius: 10 },
+  optionText: { fontSize: 12, lineHeight: 18, fontWeight: '500' },
+  sheetFooter: { paddingHorizontal: 20, paddingTop: 14, borderTopWidth: 1, gap: 10 },
+  apply: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderRadius: 12 },
+});

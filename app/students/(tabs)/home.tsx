@@ -13,9 +13,10 @@ import {
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import HomeJobCard from '@/components/student/HomeJobCard';
+import HomeJobCard from '@/components/student/HomeOpportunityCard';
+import HomeSearchInput from '@/components/student/HomeSearchInput';
+import { studentHomeTheme, studentHomeTokens as tokens } from '@/constants/studentHomeTokens';
 import StudentTabBarSpacer from '@/components/student/StudentTabBarSpacer';
-import SearchBar from '@/components/ui/SearchBar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '@/api/axios';
 import { resolveMediaUrl } from '@/utils/media';
@@ -27,12 +28,13 @@ import { useDarkMode } from '@/hooks/useDarkMode';
 import { useToast } from '@/hooks/useToast';
 import StudentHeaderActions from '@/components/student/StudentHeaderActions';
 import SideDrawerMenu from '@/components/ui/modals/SideDrawerMenu';
+import DiskarTechWordmark from '@/components/ui/DiskarTechWordmark';
 
 type JobFeed = 'all' | 'nearby' | 'ai_match' | 'saved';
 const feedTabs: { id: JobFeed; label: string; icon: keyof typeof MaterialIcons.glyphMap }[] = [
   { id: 'all', label: 'All jobs', icon: 'work-outline' },
   { id: 'nearby', label: 'Nearby', icon: 'near-me' },
-  { id: 'ai_match', label: 'For you', icon: 'auto-awesome' },
+  { id: 'ai_match', label: 'For you', icon: 'work-outline' },
   { id: 'saved', label: 'Saved', icon: 'bookmark-border' },
 ];
 
@@ -399,50 +401,54 @@ export default function HomeScreen() {
 
   const feedTitle = { all: 'Explore opportunities', nearby: 'Jobs near you', ai_match: 'Recommended for you', saved: 'Your saved jobs' }[activeTab];
   const feedDescription = {
-    all: 'Find a role that match with your schedule.',
+    all: 'Find a role that fits around your classes.',
     nearby: 'Opportunities close to your profile location.',
     ai_match: matchedSource === 'fallback_math'
-      ? 'Featured Premium openings plus matches based on your available days.'
-      : 'Featured Premium openings plus matches based on your skills and schedule.',
+      ? 'Opportunities picked for your available days.'
+      : 'Opportunities picked for your skills and schedule.',
     saved: 'Keep your favorite opportunities in one place.',
   }[activeTab];
-  const accentSurface = isDark ? 'rgba(220, 38, 38, 0.12)' : '#FFF1F2';
-  const accentText = isDark ? colors.accent : colors.primary;
+  const theme = studentHomeTheme(colors, isDark);
+  const accentSurface = theme.accentSurface;
+  const accentText = theme.accent;
 
   const renderHeader = () => (
     <View>
-      <View className="px-6 pt-3 pb-5">
-        <Text className="text-xl font-medium mb-2" style={{ color: colors.textSecondary }} numberOfLines={1}>Hi, {studentName}</Text>
-        <Text className="text-3xl font-bold leading-10 tracking-tight" style={{ color: colors.text }}>Find work that fits your schedule.</Text>
+      <View style={{ paddingHorizontal: tokens.space.page, paddingTop: 20, paddingBottom: 20 }}>
+        <Text style={{ fontSize: tokens.type.body, color: theme.mutedForeground, marginBottom: 6 }} numberOfLines={1}>Hi, {studentName}</Text>
+        <Text style={{ fontSize: tokens.type.title, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7, color: theme.foreground }}>Your next opportunity.</Text>
+        <Text style={{ fontSize: tokens.type.body, lineHeight: 21, marginTop: 5, color: theme.mutedForeground }}>Work that fits your student life.</Text>
       </View>
-      <View className="px-6 mb-4"><SearchBar placeholder="Search jobs, skills or employers" value={searchQuery} onChangeText={setSearchQuery} /></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-6 gap-2 pb-1" keyboardShouldPersistTaps="handled">
+      <View style={{ paddingHorizontal: tokens.space.page, marginBottom: 18 }}><HomeSearchInput value={searchQuery} onChangeText={setSearchQuery} onFilter={() => router.push('/students/(tabs)/search')} /></View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: tokens.space.page, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: 'row', padding: 4, gap: 2, backgroundColor: theme.muted, borderRadius: tokens.radius.control }}>
         {feedTabs.map((tab) => {
           const selected = activeTab === tab.id;
           return (
-            <TouchableOpacity key={tab.id} onPress={() => selectFeed(tab.id)} activeOpacity={0.8} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.id === 'ai_match' ? 'Recommended jobs' : tab.label} className="flex-row items-center gap-1.5 border rounded-xl px-4 py-3 min-h-12" style={{ backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border }}>
-              <MaterialIcons name={tab.icon} size={16} color={selected ? '#FFFFFF' : colors.textSecondary} />
-              <Text className="text-sm font-semibold" style={{ color: selected ? '#FFFFFF' : colors.textSecondary }}>{tab.label}</Text>
+            <TouchableOpacity key={tab.id} onPress={() => selectFeed(tab.id)} activeOpacity={0.8} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.id === 'ai_match' ? 'Recommended jobs' : tab.label} style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 9, borderRadius: 9, backgroundColor: selected ? theme.card : 'transparent' }}>
+              {tab.id === 'ai_match' ? <View accessible={false} style={{ width: 22, height: 20 }}>
+                <MaterialIcons name="work-outline" size={16} color={selected ? theme.accent : theme.mutedForeground} style={{ position: 'absolute', left: 0, bottom: 0 }} />
+                <MaterialIcons name="auto-awesome" size={10} color={selected ? theme.accent : theme.mutedForeground} style={{ position: 'absolute', right: 0, top: 0 }} />
+              </View> : <MaterialIcons name={tab.icon} size={15} color={selected ? theme.accent : theme.mutedForeground} />}
+              <Text style={{ fontSize: tokens.type.label, fontWeight: selected ? '600' : '500', color: selected ? theme.foreground : theme.mutedForeground }}>{tab.label}</Text>
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
-      <View className="px-6 pt-6 pb-4">
-        <View className="flex-row flex-wrap items-center gap-2">
-          <Text className="text-lg font-bold shrink" style={{ color: colors.text }}>{searchQuery.trim() ? 'Search results' : feedTitle}</Text>
-          <TouchableOpacity onPress={() => router.push('/students/(tabs)/search')} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Open job search and filters" className="flex-row items-center gap-1 ml-auto min-h-10 pl-2">
-            <MaterialIcons name="tune" size={17} color={accentText} />
-            <Text className="text-xs font-semibold" style={{ color: accentText }}>Filters</Text>
-          </TouchableOpacity>
         </View>
-        <Text className="text-s leading-5 mt-0.5" style={{ color: colors.textSecondary }}>{searchQuery.trim() ? `Results for “${searchQuery.trim()}”` : feedDescription}</Text>
+      </ScrollView>
+      <View style={{ paddingHorizontal: tokens.space.page, paddingTop: tokens.space.section, paddingBottom: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ flex: 1, fontSize: tokens.type.section, lineHeight: 24, fontWeight: '600', letterSpacing: -0.3, color: theme.foreground }}>{searchQuery.trim() ? 'Search results' : feedTitle}</Text>
+          {!isCurrentLoading && <View style={{ minWidth: 28, alignItems: 'center', paddingHorizontal: 7, paddingVertical: 3, borderRadius: tokens.radius.badge, backgroundColor: theme.muted }}><Text style={{ fontSize: tokens.type.label, fontWeight: '500', color: theme.mutedForeground }}>{currentJobsList.length}</Text></View>}
+        </View>
+        <Text style={{ fontSize: tokens.type.label, lineHeight: 19, marginTop: 4, color: theme.mutedForeground }}>{searchQuery.trim() ? `Results for “${searchQuery.trim()}”` : feedDescription}</Text>
       </View>
     </View>
   );
 
   const renderEmptyState = () => {
     if (isCurrentLoading) return (
-      <View className="border rounded-3xl mx-6 px-6 py-8 items-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
+      <View className="border px-6 py-8 items-center" style={{ marginHorizontal: tokens.space.page, borderRadius: tokens.radius.card, backgroundColor: theme.card, borderColor: theme.border }}>
         <ActivityIndicator color={colors.primary} size="large" />
         <Text className="text-lg font-bold text-center mt-4" style={{ color: colors.text }}>Finding opportunities</Text>
         <Text className="text-sm leading-6 text-center mt-2 max-w-xs" style={{ color: colors.textSecondary }}>Your jobs will appear here shortly.</Text>
@@ -452,7 +458,7 @@ export default function HomeScreen() {
     const emptyTitle = searching ? 'No matching results' : activeTab === 'saved' ? 'Start your shortlist' : activeTab === 'nearby' ? (nearbyError ? 'Nearby jobs unavailable' : 'No nearby openings yet') : activeTab === 'ai_match' ? 'No matches just yet' : 'New opportunities are on the way';
     const emptyMessage = searching ? 'Try a different job title, skill or employer name.' : activeTab === 'saved' ? 'Tap the bookmark on a job to keep it here for later.' : activeTab === 'nearby' ? (nearbyError || 'Check your profile location or explore all available jobs.') : activeTab === 'ai_match' ? 'Keep your skills and availability up to date, or browse all jobs.' : 'Pull down to refresh and check for new job openings.';
     return (
-      <View className="border rounded-3xl mx-6 px-6 py-8 items-center" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
+      <View className="border px-6 py-8 items-center" style={{ marginHorizontal: tokens.space.page, borderRadius: tokens.radius.card, backgroundColor: theme.card, borderColor: theme.border }}>
         <View className="w-16 h-16 rounded-3xl items-center justify-center" style={{ backgroundColor: accentSurface }}><MaterialIcons name={searching ? 'search-off' : activeTab === 'saved' ? 'bookmark-border' : 'work-outline'} size={30} color={accentText} /></View>
         <Text className="text-lg font-bold text-center mt-4" style={{ color: colors.text }}>{emptyTitle}</Text>
         <Text className="text-sm leading-6 text-center mt-2 max-w-xs" style={{ color: colors.textSecondary }}>{emptyMessage}</Text>
@@ -470,7 +476,7 @@ export default function HomeScreen() {
     const numericSalary = Number(job.salary);
     const isApplied = appliedJobIds.has(String(job.id));
     return (
-      <View className="px-6">
+      <View style={{ paddingHorizontal: tokens.space.page }}>
         <HomeJobCard job={{
           jobTitle: job.title,
           companyName: owner?.household_name || owner?.employer_name || 'Employer',
@@ -497,11 +503,9 @@ export default function HomeScreen() {
   return (
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
       <SafeStatusBar />
-      <View className="flex-row items-center gap-3 px-6 pt-2 pb-3 w-full max-w-2xl self-center">
-        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" className="w-12 h-12 items-center justify-center"><MaterialIcons name="menu" size={23} color={colors.text} /></TouchableOpacity>
-        <View className="flex-1">
-          <Text className="text-xl font-bold tracking-tight" style={{ color: colors.text }}>DiskarTech<Text style={{ color: colors.primary }}>.</Text></Text>
-        </View>
+      <View className="flex-row items-center gap-2 pt-2 pb-3 w-full max-w-2xl self-center" style={{ paddingHorizontal: tokens.space.page, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+        <TouchableOpacity onPress={() => setDrawerVisible(true)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Open navigation menu" style={{ width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><MaterialIcons name="menu" size={21} color={colors.text} accessible={false} /></TouchableOpacity>
+        <DiskarTechWordmark />
         <StudentHeaderActions />
       </View>
       <View className="flex-1">

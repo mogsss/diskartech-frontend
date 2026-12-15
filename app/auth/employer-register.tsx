@@ -9,16 +9,17 @@ import { GoogleAuthProfile } from '@/utils/googleAuth';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { useToast } from '@/hooks/useToast';
 import { useRegistrationKeyboard } from '@/hooks/useRegistrationKeyboard';
+import { registrationTextError, registrationLocationError, registrationServerErrors, type RegistrationServerError } from '@/utils/registrationValidation';
 import { isValidMobileNumber, MOBILE_NUMBER_ERROR } from '@/utils/phoneNumber';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Text, TouchableOpacity, View } from 'react-native';
 import api from '@/api/axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type EmployerField = 'businessName' | 'businessType' | 'firstName' | 'lastName' | 'phone'
-  | 'location' | 'email' | 'password' | 'confirmPassword';
+  | 'location' | 'email' | 'password' | 'confirmPassword' | 'middleName' | 'detailedAddress';
 type EmployerInput = Exclude<EmployerField, 'businessType' | 'location'> | 'middleName' | 'detailedAddress';
 
 export default function RegisterEmployerScreen() {
@@ -55,6 +56,8 @@ export default function RegisterEmployerScreen() {
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
   const [loading, setLoading] = useState(false);
   const [registrationError, setRegistrationError] = useState('');
+  const submittingRef = useRef(false);
+  const [serverErrors, setServerErrors] = useState<Partial<Record<EmployerField, RegistrationServerError>>>({});
   const [touched, setTouched] = useState<Partial<Record<EmployerField, boolean>>>({});
   const touchFields = (...fields: EmployerField[]) => {
     setTouched(previous => ({ ...previous, ...Object.fromEntries(fields.map(field => [field, true])) }));
@@ -82,12 +85,14 @@ export default function RegisterEmployerScreen() {
   const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
 
   const fieldErrors: Record<EmployerField, string> = {
-    businessName: businessName.trim() ? '' : 'Business name is required.',
-    businessType: businessType ? '' : 'Please select your business type.',
-    firstName: firstName.trim() ? '' : 'First name is required.',
-    lastName: lastName.trim() ? '' : 'Last name is required.',
+    businessName: registrationTextError(businessName, 'Business name'),
+    businessType: registrationTextError(businessType, 'Business type'),
+    firstName: registrationTextError(firstName, 'First name'),
+    middleName: registrationTextError(middleName, 'Middle name', false),
+    detailedAddress: registrationTextError(detailedAddress, 'Detailed address', false, 500),
+    lastName: registrationTextError(lastName, 'Last name'),
     phone: isValidMobileNumber(phone) ? '' : MOBILE_NUMBER_ERROR,
-    location: address ? '' : 'Please pinpoint your business location on the map.',
+    location: registrationLocationError(address, latitude, longitude),
     email: emailError || (!email.trim() ? 'Email address is required.'
       : email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter a valid email address.' : ''),
     password: passwordError || (!password ? 'Password is required.'
@@ -95,69 +100,51 @@ export default function RegisterEmployerScreen() {
     confirmPassword: confirmPasswordError || (!confirmPassword ? 'Please confirm your password.'
       : password !== confirmPassword ? 'Passwords do not match.' : ''),
   };
+  const fieldValues: Record<EmployerField, string> = { firstName, middleName, lastName, detailedAddress, phone, email, password, confirmPassword, businessName, businessType, location: JSON.stringify([address, latitude, longitude]) };
+  if (!fieldErrors.lastName && [firstName, middleName, lastName].map(value => value.trim()).filter(Boolean).join(' ').length > 255) fieldErrors.lastName = 'Full name must be 255 characters or fewer.';
+  for (const field of Object.keys(serverErrors) as EmployerField[]) {
+    const error = serverErrors[field];
+    if (error && error.value === fieldValues[field]) fieldErrors[field] = error.message;
+  }
+  const stepFields: Record<number, EmployerField[]> = {
+    1: ['businessName', 'businessType', 'firstName', 'middleName', 'lastName'],
+    2: ['phone', 'location', 'detailedAddress'],
+    3: isGoogleLinked ? ['email'] : ['email', 'password', 'confirmPassword'],
+  };
+  const changeStep = (target: number) => {
+    if (loading || submittingRef.current || target < 1 || target >= step) return;
+    resetKeyboard();
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    setStep(target);
+  };
+  const checkStep = (target: number) => {
+    touchFields(...stepFields[target]);
+    const invalid = stepFields[target].find(field => fieldErrors[field]);
+    if (!invalid) return true;
+    resetKeyboard();
+    setStep(target);
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    const incomplete = !fieldValues[invalid].trim() || /required|please select|pinpoint/i.test(fieldErrors[invalid]);
+    showToast({ type: 'error', title: incomplete ? 'Incomplete fields' : 'Check your input', message: fieldErrors[invalid] });
+    return false;
+  };
   const visibleError = (field: EmployerField) => touched[field] ? fieldErrors[field] : undefined;
 
   // Modal Visibility
   const [businessTypeModalVisible, setBusinessTypeModalVisible] = useState(false);
 
-  const validatePhone = () => {
-    if (isValidMobileNumber(phone)) return true;
-    showToast({ type: 'error', message: MOBILE_NUMBER_ERROR });
-    return false;
-  };
-
   const handleNext = () => {
-    if (step === 1) {
-      touchFields('businessName', 'businessType', 'firstName', 'lastName');
-      if (!businessName.trim() || !businessType || !firstName.trim() || !lastName.trim()) {
-        showToast({ type: 'error', message: 'Please fill in all required business and personal name fields.' });
-        return;
-      }
-      resetKeyboard();
-      setStep(2);
-    } else if (step === 2) {
-      touchFields('phone', 'location');
-      if (!phone || !address) {
-        showToast({ type: 'error', message: 'Please complete your phone number and business location.' });
-        return;
-      }
-      if (!validatePhone()) return;
-      resetKeyboard();
-      setStep(3);
-    }
+    if (loading || submittingRef.current || step >= 3 || !checkStep(step)) return;
+    resetKeyboard();
+    formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    setStep(step + 1);
   };
 
   const handleRegister = async () => {
-    touchFields('phone', 'email', 'password', 'confirmPassword');
-    if (!validatePhone()) {
-      setStep(2);
-      return;
-    }
-    setEmailError('');
-    setPasswordError('');
-    setConfirmPasswordError('');
-
-    let hasError = false;
-
-    if (!email.trim() || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setEmailError(!email.trim() ? 'Email address is required.' : 'Enter a valid email address.');
-      hasError = true;
-    }
-
-    if (!isGoogleLinked) {
-      if (!hasMinLength || !hasNumber || !hasUpper || !hasSpecialChar) {
-        setPasswordError('Please meet all password requirements.');
-        hasError = true;
-      }
-
-      if (password !== confirmPassword) {
-        setConfirmPasswordError('Passwords do not match.');
-        hasError = true;
-      }
-    }
-
-    if (hasError) return;
-
+    if (loading || submittingRef.current) return;
+    for (const target of [1, 2, 3]) { if (!checkStep(target)) return; }
+    submittingRef.current = true;
+    setRegistrationError('');
     setLoading(true);
 
     try {
@@ -187,7 +174,7 @@ export default function RegisterEmployerScreen() {
         }
 
         const userDataToSave = user || {
-          email: email,
+          email: email.trim(),
           role: 'employer',
           first_name: firstName,
           last_name: lastName,
@@ -203,30 +190,34 @@ export default function RegisterEmployerScreen() {
         // I-redirect patungo sa Verify Email screen habang ipinapasa ang email at role
         router.replace({
           pathname: '/auth/verify-email',
-          params: { email: email, role: 'employer' }
+          params: { email: email.trim(), role: 'employer' }
         });
+      } else {
+        setRegistrationError('Registration was not completed. Your entries have been kept. Please try again.');
       }
     } catch (error: any) {
-      if (error.response && error.response.status === 422) {
-        const errors: Record<string, string[]> = error.response.data?.errors ?? {};
-        if (errors.email) setEmailError(errors.email[0]);
-        if (errors.password) setPasswordError(errors.password[0]);
-        setRegistrationError(
-          Object.values(errors).flat().join('\n')
-          || error.response.data?.message
-          || 'Please review your information and try again.'
-        );
+      if (error.response?.status === 422) {
+        const mapped = registrationServerErrors(error.response.data?.errors, fieldValues);
+        setServerErrors(mapped);
+        touchFields(...Object.keys(mapped) as EmployerField[]);
+        const target = [1, 2, 3].find(number => stepFields[number].some(field => mapped[field]));
+        if (target) {
+          resetKeyboard(); setStep(target);
+          formScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+        }
+        setRegistrationError(Object.values(mapped).map(error => error.message).join('\n')
+          || 'Please review your information and try again. Your entries have been kept.');
       } else {
-        console.error(error);
-        const errorMsg = error.response?.data?.message || error.message;
-        Alert.alert('Registration Failed', errorMsg);
+        setRegistrationError('Could not finish registration. Your entries have been kept. Check your connection and try again.');
       }
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   const handleBack = () => {
+    if (loading || submittingRef.current) return;
     resetKeyboard();
     if (step > 1) setStep(step - 1);
     else router.back();
@@ -242,6 +233,7 @@ export default function RegisterEmployerScreen() {
       title="Create Employer Account"
       subtitle="Provide your company or business details"
       onBack={handleBack}
+      onStepChange={changeStep}
       scrollViewRef={formScrollRef}
       scrollViewProps={formScrollProps}
     >
@@ -284,7 +276,7 @@ export default function RegisterEmployerScreen() {
             <>
               <Text className="text-base font-bold mt-5 mb-3" style={{ color: colors.text }}>Contact Person / HR</Text>
               <InputField {...inputNavigation('firstName', 'middleName')} label="First Name" placeholder="Juan" keyboardType="default" icon="person" value={firstName} error={visibleError('firstName')} onBlur={() => touchFields('firstName')} onChangeText={(value) => { setFirstName(value); touchFields('firstName'); }} />
-              <InputField {...inputNavigation('middleName', 'lastName')} label="Middle Name (Optional)" placeholder="Dela Cruz" keyboardType="default" icon="person-outline" value={middleName} onChangeText={setMiddleName} />
+              <InputField {...inputNavigation('middleName', 'lastName')} label="Middle Name (Optional)" placeholder="Dela Cruz" keyboardType="default" icon="person-outline" value={middleName} error={visibleError('middleName')} onBlur={() => touchFields('middleName')} onChangeText={value => { setMiddleName(value); touchFields('middleName'); }} />
               <InputField {...inputNavigation('lastName', handleNext)} label="Last Name" placeholder="Santos" keyboardType="default" icon="person" value={lastName} error={visibleError('lastName')} onBlur={() => touchFields('lastName')} onChangeText={(value) => { setLastName(value); touchFields('lastName'); }} />
             </>
           )}
@@ -322,7 +314,7 @@ export default function RegisterEmployerScreen() {
             placeholder="e.g., Bldg 2, Quezon St., near plaza"
             icon="home"
             value={detailedAddress}
-            onChangeText={setDetailedAddress}
+            error={visibleError('detailedAddress')} onBlur={() => touchFields('detailedAddress')} onChangeText={value => { setDetailedAddress(value); touchFields('detailedAddress'); }}
           />
 
           <TouchableOpacity onPress={handleNext} className="bg-red-600 rounded-2xl py-4 items-center justify-center mt-6 shadow-sm">
@@ -444,7 +436,7 @@ export default function RegisterEmployerScreen() {
       <BusinessTypeModal
         visible={businessTypeModalVisible}
         onClose={() => { setBusinessTypeModalVisible(false); touchFields('businessType'); }}
-        onSelect={setBusinessType}
+        onSelect={value => { setBusinessType(value); touchFields('businessType'); }}
         selectedType={businessType}
       />
 
@@ -455,6 +447,7 @@ export default function RegisterEmployerScreen() {
           setAddress(data.address);
           setLatitude(data.latitude);
           setLongitude(data.longitude);
+          touchFields('location');
         }}
       />
       <NotificationModal

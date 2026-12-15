@@ -26,10 +26,11 @@ async function fixture({ initiallySaved = false, fail = false, missingProfile = 
     }, useCallback: callback => callback },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': {
-      ...Object.fromEntries(['View', 'Text', 'FlatList', 'ScrollView', 'TouchableOpacity', 'ActivityIndicator', 'RefreshControl'].map(name => [name, name])),
+      ...Object.fromEntries(['View', 'Text', 'Image', 'FlatList', 'ScrollView', 'TouchableOpacity', 'ActivityIndicator', 'RefreshControl'].map(name => [name, name])),
       BackHandler: { addEventListener: () => ({ remove() {} }) },
     },
     '@expo/vector-icons': { MaterialIcons: 'Icon' },
+    '../../../assets/images/diskartech-watermark.png': { uri: 'fixture-logo' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-router': { router: { push() {} }, useFocusEffect: effect => focusEffects.push(effect) },
     '@react-native-async-storage/async-storage': { getItem: async () => null },
@@ -55,11 +56,17 @@ async function fixture({ initiallySaved = false, fail = false, missingProfile = 
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: {}, isDark: true }) },
     '@/hooks/useToast': { useToast: () => ({ showToast: options => toasts.push(options) }) },
     '@/hooks/useUnreadNotifications': { useUnreadNotifications: () => ({ hasUnread: false }) },
-    '@/components/student/HomeJobCard': 'HomeJobCard', '@/components/ui/SearchBar': 'SearchBar',
+    '@/components/student/HomeOpportunityCard': 'HomeJobCard', '@/components/student/HomeSearchInput': 'HomeSearchInput',
     '@/components/student/StudentTabBarSpacer': 'StudentTabBarSpacer',
     '@/components/student/StudentHeaderActions': 'StudentHeaderActions',
+    '@/components/ui/DiskarTechWordmark': 'DiskarTechWordmark',
     '@/components/ui/SafeStatusBar': 'SafeStatusBar', '@/components/ui/modals/SideDrawerMenu': 'SideDrawerMenu',
   };
+  const tokenExports = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../constants/studentHomeTokens.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports: tokenExports });
+  dependencies['@/constants/studentHomeTokens'] = tokenExports;
   dependencies['@/utils/applicationRefresh'] = { startApplicationRefresh: () => () => {} };
   const filename = path.join(__dirname, '..', 'app/students/(tabs)/home.tsx');
   const exports = {};

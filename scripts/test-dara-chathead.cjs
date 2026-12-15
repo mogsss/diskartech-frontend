@@ -74,6 +74,7 @@ function bubbleFixture() {
   const Component = load('components/common/DaraChathead.tsx', {
     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@expo/vector-icons': { MaterialIcons: 'Icon' }, '@/utils/daraChathead': geometry,
+    '../../assets/images/diskartech-watermark.png': { uri: 'fixture-logo' },
     '@/hooks/useDarkMode': { useDarkMode: () => ({ colors: { primary: '#c00', surface: '#fff' } }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => insets },
     'react-native': {
@@ -82,7 +83,7 @@ function bubbleFixture() {
       AppState: { currentState: 'active', addEventListener: (_name, callback) => { lifecycle.change = callback; return { remove() { delete lifecycle.change; } }; } },
       Keyboard: { isVisible: () => false, addListener: (name, callback) => { keyboard[name] = callback; return { remove() { delete keyboard[name]; } }; } },
       PanResponder: { create: options => { pan = options; return { panHandlers: {} }; } },
-      Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { absoluteFillObject: {} }, useWindowDimensions: () => dimensions,
+      Pressable: 'Pressable', Text: 'Text', Image: 'Image', View: 'View', StyleSheet: { absoluteFillObject: {}, create: styles => styles }, useWindowDimensions: () => dimensions,
     },
   }, { setTimeout: (callback, delay) => { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; }, clearTimeout: id => timers.delete(id) }).default;
   const f = {
@@ -106,7 +107,7 @@ function providerFixture(initialPath = '/students/home') {
   const Provider = load('components/common/DaraSupportProvider.tsx', {
     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@react-native-async-storage/async-storage': { multiGet: async keys => { if (pending) await pending; return keys.map(key => [key, storage.get(key) ?? null]); } },
-    'expo-router': { router: { push: route => routes.push(route) }, usePathname: () => pathname },
+    'expo-router': { router: { push: route => routes.push(route) }, usePathname: () => pathname, useGlobalSearchParams: () => ({}) },
     'react-native': { View: 'ScreenContainer' },
     '@/components/common/StartupConsentGate': { useStartupConsent: () => accepted },
     '@/utils/daraChathead': geometry, './DaraChathead': 'Bubble', './SupportAiModal': 'SupportModal',
@@ -123,6 +124,13 @@ function providerFixture(initialPath = '/students/home') {
   };
   return f;
 }
+
+test('only application detail screens supply a single valid application context', () => {
+  assert.equal(geometry.daraApplicationContext('/students/application-details', '101'), 101);
+  assert.equal(geometry.daraApplicationContext('/employer/applicant-details', '102'), 102);
+  assert.equal(geometry.daraApplicationContext('/students/job-details', '101'), undefined);
+  for (const value of [['101'], '-1', '1.2', 'NaN', '9007199254740993', undefined]) assert.equal(geometry.daraApplicationContext('/students/application-details', value), undefined);
+});
 
 test('bounds clear safe areas and floating tabs, and docking clamps both edges', () => {
   const b = geometry.daraBounds(390, 844, { top: 44, bottom: 34, left: 0, right: 0 });
