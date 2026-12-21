@@ -2,7 +2,7 @@ import api from '@/api/axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Pusher from 'pusher-js/react-native';
 
-export type ResourceTopic = 'applications' | 'jobs' | 'profile' | 'announcements';
+export type ResourceTopic = 'applications' | 'jobs' | 'profile' | 'announcements' | 'reports';
 export type ResourceChange = { topic: ResourceTopic; application_id?: number; job_id?: number };
 export type ApplicationChange = { application_id: number; job_id: number };
 export const applicationRealtimeEnabled = process.env.EXPO_PUBLIC_APPLICATION_REALTIME_ENABLED !== 'false';
@@ -56,7 +56,7 @@ async function start(current: Hub): Promise<void> {
     enabled: true, key: localKey, host: localHost,
     tls: process.env.EXPO_PUBLIC_REVERB_TLS !== 'false',
     port: Number(process.env.EXPO_PUBLIC_REVERB_PORT || '443'),
-    path: process.env.EXPO_PUBLIC_REVERB_PATH || '', topics: ['applications', 'jobs', 'profile', 'announcements'],
+    path: process.env.EXPO_PUBLIC_REVERB_PATH || '', topics: ['applications', 'jobs', 'profile', 'announcements', 'reports'],
   } : (await api.get('/realtime/config', { timeout: 10000 })).data;
   if (!await stillCurrent(current)) { close(current); return; }
   if (!config?.enabled || !config.key || !config.host) return;
@@ -98,7 +98,7 @@ async function start(current: Hub): Promise<void> {
       retry(current, () => { userReady = false; feedReady = !feedRequired; client.disconnect(); client.connect(); });
     });
     channel.bind('resource.changed', (change: ResourceChange) => {
-      if (!['jobs', 'profile'].includes(change?.topic) || (isFeed && change.topic !== 'jobs')) return;
+      if (!['jobs', 'profile', 'reports'].includes(change?.topic) || (isFeed && change.topic !== 'jobs')) return;
       void emit(current, { topic: change.topic }).catch(() => close(current));
     });
     if (!isFeed) channel.bind('application.changed', (change: ApplicationChange) => {

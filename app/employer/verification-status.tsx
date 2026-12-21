@@ -85,7 +85,7 @@ export default function VerificationStatusScreen() {
   useFocusEffect(useCallback(() => {
     focused.current = true;
     void checkVerificationDocs();
-    const stopRefresh = startApplicationRefresh(checkVerificationDocs, { topics: ['profile'], fallbackMs: 10000 });
+    const stopRefresh = startApplicationRefresh(checkVerificationDocs, { topics: ['profile'] });
     return () => {
       focused.current = false;
       stopRefresh();

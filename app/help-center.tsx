@@ -1,4 +1,5 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { startApplicationRefresh } from '@/utils/applicationRefresh';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -48,7 +49,10 @@ export default function HelpCenterScreen() {
 
   // Submitted Reports state
   const [reports, setReports] = useState<SubmittedReport[]>([]);
-  const [loadingReports, setLoadingReports] = useState(false);
+  const [loadingReports, setLoadingReports] = useState(true);
+  const [reportsError, setReportsError] = useState(false);
+  const reportsRequest = useRef<AbortController | null>(null);
+  const focused = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
 
   // New report modal & AI chat modal
@@ -84,25 +88,41 @@ export default function HelpCenterScreen() {
     }
   };
 
-  const fetchMyReports = async () => {
+  const fetchMyReports = useCallback(async () => {
+    if (!focused.current) return;
+    reportsRequest.current?.abort();
+    const request = new AbortController();
+    reportsRequest.current = request;
     try {
-      setLoadingReports(true);
-      const res = await api.get('/reports/my-reports');
-      if (res.data && res.data.status === 'success') {
-        setReports(res.data.reports || []);
-      }
-    } catch (err) {
-      console.error('Error fetching user reports:', err);
+      const { data } = await api.get('/reports/my-reports', { signal: request.signal, timeout: 15000 });
+      if (request.signal.aborted) return;
+      if (data?.status !== 'success' || !Array.isArray(data.reports)) throw new Error('Reports unavailable');
+      setReports(data.reports);
+      setReportsError(false);
+    } catch {
+      if (!request.signal.aborted) setReportsError(true);
     } finally {
-      setLoadingReports(false);
-      setRefreshing(false);
+      if (reportsRequest.current === request) {
+        reportsRequest.current = null;
+        setLoadingReports(false);
+        setRefreshing(false);
+      }
     }
-  };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      fetchMyReports();
-    }, [])
+      focused.current = true;
+      void fetchMyReports();
+      // Keep the open-report count current on FAQs, too.
+      const stop = startApplicationRefresh(fetchMyReports, { topics: ['reports'] });
+      return () => {
+        focused.current = false;
+        stop();
+        reportsRequest.current?.abort();
+        reportsRequest.current = null;
+      };
+    }, [fetchMyReports])
   );
 
   const onRefresh = () => {
@@ -473,12 +493,17 @@ export default function HelpCenterScreen() {
             </View>
           </View>
 
+          {reportsError && (
+            <TouchableOpacity onPress={onRefresh} accessibilityRole="button" disabled={refreshing} className="py-4">
+              <Text style={{ color: colors.text }} className="text-sm text-center">Couldn&apos;t refresh reports. Tap to retry.</Text>
+            </TouchableOpacity>
+          )}
           {loadingReports && !refreshing ? (
             <View className="py-16 items-center justify-center">
               <ActivityIndicator size="large" color={ACCENT_RED} />
               <Text style={{ color: colors.textSecondary }} className="text-xs mt-2">Loading your filed reports...</Text>
             </View>
-          ) : reports.length === 0 ? (
+          ) : reports.length === 0 && !reportsError ? (
             <View
               style={{ backgroundColor: colors.surface, borderColor: colors.border }}
               className="rounded-2xl p-8 items-center text-center border shadow-xs my-4"

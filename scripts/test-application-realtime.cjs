@@ -21,7 +21,7 @@ function refreshFixture(enabled = true, options = {}) {
   let id = 0, change, connection, lifecycle, notification, refreshes = 0, closes = 0, notificationCloses = 0;
   const timers = new Map();
   let versionReads = 0, versionFailure = false;
-  const versions = { jobs: '1', applications: '1', profile: '1', announcements: '1' };
+  const versions = { jobs: '1', applications: '1', profile: '1', announcements: '1', reports: '1' };
   const appState = { currentState: 'active', addEventListener(_name, fn) { lifecycle = fn; return { remove() { lifecycle = null; } }; } };
   const { startApplicationRefresh } = load('utils/applicationRefresh.ts', {
     '@/utils/resourceVersions': { readResourceVersions: async () => { versionReads++; if (versionFailure) throw Error('Offline'); return { enabled, versions: { ...versions } }; } },
@@ -179,10 +179,26 @@ test('job feed and profile events reach resource subscribers; old sessions are d
   const stop = f.subscribeResourceChanges(change => changes.push(change), () => {}); await tick();
   f.channels.get('private-job-feed')['resource.changed']({ topic: 'jobs' });
   f.channels.get('private-application-updates.7')['resource.changed']({ topic: 'profile' });
-  await tick(); assert.deepEqual(changes.map(change => change.topic), ['jobs', 'profile']);
+  f.channels.get('private-job-feed')['resource.changed']({ topic: 'reports' });
+  f.channels.get('private-application-updates.7')['resource.changed']({ topic: 'reports' });
+  await tick(); assert.deepEqual(changes.map(change => change.topic), ['jobs', 'profile', 'reports']);
   assert.equal(f.events.length, 0, 'The legacy application adapter filters resource events');
   f.switchAccount(); await f.reconcileRealtimeSession(); assert.equal(f.client.closed, true);
   f.stop(); stop();
+});
+
+test('My Reports refreshes on private updates and catches missed changes on reconnect', async () => {
+  const f = refreshFixture(true, { topics: ['reports'] });
+  f.connection(true); await tick();
+  f.change({ topic: 'profile' }); await tick();
+  assert.equal(f.refreshes, 1);
+  f.change({ topic: 'reports' }); await tick();
+  assert.equal(f.refreshes, 2);
+  f.connection(false); f.setVersion('reports', '2'); f.connection(true); await tick();
+  assert.equal(f.refreshes, 3);
+  assert.equal(f.timers.size, 0);
+  f.stop();
+  assert.equal(f.timers.size, 0);
 });
 
 test('topic-specific screens ignore unrelated events without scheduling data polling', async () => {
@@ -195,32 +211,6 @@ test('topic-specific screens ignore unrelated events without scheduling data pol
 });
 
 
-test('verification recovers missed reviews only while visible, even without realtime', async () => {
-  for (const enabled of [true, false]) {
-    const f = refreshFixture(enabled, { topics: ['profile'], fallbackMs: 10000 });
-    if (enabled) {
-      f.change({ topic: 'profile' });
-      await tick();
-      assert.equal(f.refreshes, 1);
-    }
-    const before = f.refreshes;
-    assert.equal(f.timers.size, 1);
-    const [[key, timer]] = f.timers;
-    assert.equal(timer.delay, 10000);
-    f.runTimer(key);
-    await tick();
-    assert.equal(f.refreshes, before + 1);
-    assert.equal(f.timers.size, 1);
-    f.lifecycle('background');
-    assert.equal(f.timers.size, 0);
-    f.lifecycle('active');
-    await tick();
-    assert.equal(f.refreshes, before + 2);
-    assert.equal(f.timers.size, 1);
-    f.stop();
-    assert.equal(f.timers.size, 0);
-  }
-});
 
 test('unchanged foreground and reconnect do not refetch data; missed changes reconcile once', async () => {
   const f = refreshFixture(true, { topics: ['profile', 'jobs', 'applications'] });
