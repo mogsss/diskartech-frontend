@@ -4,8 +4,8 @@ import SafeStatusBar from '@/components/ui/SafeStatusBar';
 import { MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
-import { router } from 'expo-router';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useState, useCallback, useRef } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import api from '@/api/axios';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -31,13 +31,14 @@ export default function StudentVerificationStatusScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [aiResults, setAiResults] = useState<AiResults>({ school_id: null, coe: null });
   const uploadBusy = useRef(false);
+  const focused = useRef(false);
   const profileRevision = useRef(0);
 
   const checkVerificationDocs = useCallback(async (isBackground = false) => {
-    if (uploadBusy.current) return;
-    const revision = profileRevision.current;
+    if (!focused.current || uploadBusy.current) return;
+    const revision = ++profileRevision.current;
     try {
-      const response = await api.get('/user/profile');
+      const response = await api.get('/user/profile', { timeout: 15000 });
       if (uploadBusy.current || revision !== profileRevision.current) return;
       const profile = response.data?.profile;
       if (!profile) throw new Error('Profile unavailable');
@@ -58,10 +59,16 @@ export default function StudentVerificationStatusScreen() {
     } finally { if (!uploadBusy.current && revision === profileRevision.current) setLoading(false); }
   }, []);
 
-  useEffect(() => {
-    checkVerificationDocs();
-    return startApplicationRefresh(() => checkVerificationDocs(true), { topics: ['profile'] });
-  }, [checkVerificationDocs]);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    void checkVerificationDocs();
+    const stop = startApplicationRefresh(() => checkVerificationDocs(true), { topics: ['profile'], fallbackMs: 10000 });
+    return () => {
+      focused.current = false;
+      profileRevision.current += 1;
+      stop();
+    };
+  }, [checkVerificationDocs]));
 
   const onRefresh = async () => {
     setRefreshing(true);

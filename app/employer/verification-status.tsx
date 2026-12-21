@@ -51,9 +51,15 @@ export default function VerificationStatusScreen() {
   const uploadBusy = useRef(false);
   const profileRevision = useRef(0);
   const pendingRequest = useRef<AbortController | null>(null);
+  const refreshQueued = useRef(false);
 
   const checkVerificationDocs = useCallback(async () => {
-    if (!focused.current || pendingRequest.current || uploadBusy.current) return;
+    if (!focused.current || uploadBusy.current) return;
+    if (pendingRequest.current) {
+      refreshQueued.current = true;
+      return;
+    }
+    refreshQueued.current = false;
     const request = new AbortController();
     const revision = profileRevision.current;
     pendingRequest.current = request;
@@ -68,7 +74,10 @@ export default function VerificationStatusScreen() {
     } catch {
       if (!request.signal.aborted && focused.current && revision === profileRevision.current) setLoadError(true);
     } finally {
-      if (pendingRequest.current === request) pendingRequest.current = null;
+      if (pendingRequest.current === request) {
+        pendingRequest.current = null;
+        if (refreshQueued.current) void checkVerificationDocs();
+      }
       if (!request.signal.aborted && focused.current && revision === profileRevision.current) setLoading(false);
     }
   }, []);
@@ -76,7 +85,7 @@ export default function VerificationStatusScreen() {
   useFocusEffect(useCallback(() => {
     focused.current = true;
     void checkVerificationDocs();
-    const stopRefresh = startApplicationRefresh(() => checkVerificationDocs(), { topics: ['profile'] });
+    const stopRefresh = startApplicationRefresh(checkVerificationDocs, { topics: ['profile'], fallbackMs: 10000 });
     return () => {
       focused.current = false;
       stopRefresh();
