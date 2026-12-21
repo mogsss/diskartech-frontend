@@ -1,6 +1,9 @@
 import api from '@/api/axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Pusher from 'pusher-js/react-native';
+import * as PusherNative from 'pusher-js/react-native';
+
+// The React Native bundle exports { Pusher } in 8.6, despite its default-export typings.
+const Pusher = (PusherNative as { Pusher?: typeof PusherNative.default }).Pusher ?? PusherNative.default;
 
 export type ResourceTopic = 'applications' | 'jobs' | 'profile' | 'announcements' | 'reports';
 export type ResourceChange = { topic: ResourceTopic; application_id?: number; job_id?: number };
@@ -8,7 +11,7 @@ export type ApplicationChange = { application_id: number; job_id: number };
 export const applicationRealtimeEnabled = process.env.EXPO_PUBLIC_APPLICATION_REALTIME_ENABLED !== 'false';
 type Session = { token: string; userId: number; role: string; key: string };
 type Listener = { sessionKey?: string; disposed: boolean; onChange: (change: ResourceChange) => void; onConnection: (ready: boolean) => void };
-type Hub = { session: Session; client?: Pusher; ready: boolean; disposed: boolean; retry?: ReturnType<typeof setTimeout>; failures: number };
+type Hub = { session: Session; client?: PusherNative.default; ready: boolean; disposed: boolean; retry?: ReturnType<typeof setTimeout>; failures: number };
 const listeners = new Set<Listener>();
 let hub: Hub | undefined;
 

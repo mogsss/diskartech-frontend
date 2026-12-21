@@ -103,7 +103,7 @@ function transportFixture(discover = false, failDiscoveryOnce = false, role = ''
     connect() { this.reconnects = (this.reconnects || 0) + 1; }
   }
   const { subscribeApplicationChanges, subscribeResourceChanges, reconcileRealtimeSession } = load('utils/applicationRealtime.ts', {
-    'pusher-js/react-native': Pusher,
+    'pusher-js/react-native': { Pusher },
     '@/api/axios': { get: async () => {
       if (failDiscoveryOnce) { failDiscoveryOnce = false; throw new Error('Offline'); }
       return { data: { enabled: true, key: 'discovered-key', host: 'backend.test', port: 443, tls: true, path: '/realtime', topics: ['applications', 'jobs', 'profile'] } };

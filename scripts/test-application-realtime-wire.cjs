@@ -7,7 +7,8 @@ const { spawn, spawnSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const WebSocket = require('ws');
 const net = require('node:net');
-const backend = path.resolve(__dirname, '../../backend-websocket-trial');
+const mobile = process.argv.includes('--mobile');
+const backend = path.resolve(process.env.TRIAL_BACKEND || path.join(__dirname, mobile ? '../../diskartech-backend' : '../../backend-websocket-trial'));
 const scratchRoot = path.join(backend, 'storage/framework/testing');
 fs.mkdirSync(scratchRoot, { recursive: true });
 const scratch = fs.mkdtempSync(path.join(scratchRoot, 'realtime-trial-'));
@@ -67,6 +68,52 @@ function message(socket, name) {
 async function request(tokens, id, route, body, method = 'POST') {
   return fetch(origin + '/api' + route, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[id]}` }, body: body === undefined ? undefined : JSON.stringify(body) });
 }
+// Exercise the shipped React Native bundle, including its actual CommonJS export shape.
+async function testMobileClient(tokens) {
+  const vm = require('node:vm');
+  const ts = require('typescript');
+  const bundle = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(require.resolve('pusher-js/dist/react-native/pusher'), 'utf8'), {
+    module: bundle, setTimeout, clearTimeout, setInterval, clearInterval, console,
+    WebSocket: class extends WebSocket {
+      constructor(url) { super(url, { origin }); }
+    },
+    require(name) {
+      assert.equal(name, '@react-native-community/netinfo');
+      return { fetch: async () => ({ type: 'wifi' }), addEventListener() {} };
+    },
+  });
+  async function api(route, body) {
+    const response = await request(tokens, 2, route, body, body ? 'POST' : 'GET');
+    assert.equal(response.status, 200, route);
+    return { data: await response.json() };
+  }
+  const deps = {
+    'pusher-js/react-native': bundle.exports,
+    '@/api/axios': { get: route => api(route), post: api },
+    '@react-native-async-storage/async-storage': {
+      multiGet: async () => [['userToken', tokens[2]], ['userData', JSON.stringify({ id: 2, role: 'student' })]],
+    },
+  };
+  const source = fs.readFileSync(path.join(__dirname, '../utils/applicationRealtime.ts'), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true,
+  } }).outputText;
+  const client = {};
+  vm.runInNewContext(code, { exports: client, require: name => deps[name], process: { env: {} }, setTimeout, clearTimeout });
+  const events = [];
+  let ready = false;
+  const stop = client.subscribeResourceChanges(change => events.push(change.topic), value => { ready = value; });
+  try {
+    await until(() => ready, 'React Native private subscriptions');
+    for (const action of ['report', 'profile']) {
+      const result = spawnSync('php', ['scripts/realtime-mutate.php', action], { cwd: backend, env, encoding: 'utf8', windowsHide: true });
+      assert.equal(result.status, 0, result.stderr);
+      await until(() => events.includes(action === 'report' ? 'reports' : 'profile'), action);
+    }
+    console.log('PASS: React Native client received private report and verification events through Reverb.');
+  } finally { stop(); }
+}
 async function subscribe(tokens, id, requestedChannel) {
   const socket = new WebSocket(`ws://127.0.0.1:${proxyPort}/realtime/app/local-trial-key?protocol=7&client=js&version=8.6.0`, { origin: 'http://localhost' });
   sockets.push(socket);
@@ -124,6 +171,10 @@ ProxyPassReverse "/" "http://127.0.0.1:${apiPort}/"
     assert.equal(discovered.path, '/realtime');
     assert.equal(discovered.enabled, true);
     assert.equal('secret' in discovered, false);
+    if (mobile) {
+      await testMobileClient(tokens);
+      return;
+    }
     const employer = await subscribe(tokens, 1), student = await subscribe(tokens, 2), household = await subscribe(tokens, 3), householdStudent = await subscribe(tokens, 4), unrelated = await subscribe(tokens, 5);
     const loginPage = await adminRequest('/admin/login');
     const loginHtml = await loginPage.text();
