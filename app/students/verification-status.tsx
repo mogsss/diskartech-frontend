@@ -62,7 +62,7 @@ export default function StudentVerificationStatusScreen() {
   useFocusEffect(useCallback(() => {
     focused.current = true;
     void checkVerificationDocs();
-    const stop = startApplicationRefresh(() => checkVerificationDocs(true), { topics: ['profile'], fallbackMs: 10000 });
+    const stop = startApplicationRefresh(() => checkVerificationDocs(true), { topics: ['profile'] });
     return () => {
       focused.current = false;
       profileRevision.current += 1;
