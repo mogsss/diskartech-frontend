@@ -195,6 +195,33 @@ test('topic-specific screens ignore unrelated events without scheduling data pol
 });
 
 
+test('verification recovers missed reviews only while visible, even without realtime', async () => {
+  for (const enabled of [true, false]) {
+    const f = refreshFixture(enabled, { topics: ['profile'], fallbackMs: 10000 });
+    if (enabled) {
+      f.change({ topic: 'profile' });
+      await tick();
+      assert.equal(f.refreshes, 1);
+    }
+    const before = f.refreshes;
+    assert.equal(f.timers.size, 1);
+    const [[key, timer]] = f.timers;
+    assert.equal(timer.delay, 10000);
+    f.runTimer(key);
+    await tick();
+    assert.equal(f.refreshes, before + 1);
+    assert.equal(f.timers.size, 1);
+    f.lifecycle('background');
+    assert.equal(f.timers.size, 0);
+    f.lifecycle('active');
+    await tick();
+    assert.equal(f.refreshes, before + 2);
+    assert.equal(f.timers.size, 1);
+    f.stop();
+    assert.equal(f.timers.size, 0);
+  }
+});
+
 test('unchanged foreground and reconnect do not refetch data; missed changes reconcile once', async () => {
   const f = refreshFixture(true, { topics: ['profile', 'jobs', 'applications'] });
   f.connection(true); await tick(); assert.equal(f.refreshes, 1);

@@ -4,10 +4,10 @@ import { subscribeToAppNotifications } from '@/utils/notifications';
 import { AppState } from 'react-native';
 import { applicationRealtimeEnabled, subscribeResourceChanges, type ResourceChange, type ResourceTopic } from '@/utils/applicationRealtime';
 
-/** Refresh on resource events, reconnect and foreground; never poll for data. */
+/** Event-driven by default. Visible verification screens also recover missed events. */
 export function startApplicationRefresh(
   refresh: () => Promise<unknown> | unknown,
-  options: { applicationId?: string; jobId?: string; topics?: ResourceTopic[]; applicationNotifications?: boolean } = {},
+  options: { applicationId?: string; jobId?: string; topics?: ResourceTopic[]; applicationNotifications?: boolean; fallbackMs?: number } = {},
 ): () => void {
   let stopped = false;
   let active = !AppState.currentState || AppState.currentState === 'active';
@@ -19,14 +19,23 @@ export function startApplicationRefresh(
   let unsubscribe: (() => void) | undefined;
   let unsubscribeNotifications: (() => void) | undefined;
   let notificationRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleFallback = () => {
+    clearTimeout(fallbackTimer);
+    if (active && !stopped && options.fallbackMs) {
+      fallbackTimer = setTimeout(() => void run(), options.fallbackMs);
+    }
+  };
   const run = async () => {
     if (stopped || !active) return;
     if (busy) { pending = true; return; }
     busy = true;
+    clearTimeout(fallbackTimer);
     try { await refresh(); } catch { /* The screen owns error presentation. */ }
     finally {
       busy = false;
       if (pending) { pending = false; void run(); }
+      else scheduleFallback();
     }
   };
   const reconcile = async (force = false) => {
@@ -79,6 +88,7 @@ export function startApplicationRefresh(
     });
   };
   connect();
+  scheduleFallback();
   if (options.applicationNotifications) {
     void getLoggedInUserId().then(userId => {
       if (stopped || !userId || userId === 'unknown') return;
@@ -102,13 +112,15 @@ export function startApplicationRefresh(
     active = next;
     generation++;
     stopConnection();
+    scheduleFallback();
     if (active) {
-      if (applicationRealtimeEnabled) { connect(); void reconcile(); }
+      if (applicationRealtimeEnabled) { connect(); void reconcile(!!options.fallbackMs); }
       else void run();
     }
   });
   return () => {
     stopped = true;
+    clearTimeout(fallbackTimer);
     pending = false;
     if (notificationRefreshTimer) clearTimeout(notificationRefreshTimer);
     unsubscribeNotifications?.();
